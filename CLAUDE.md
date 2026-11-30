@@ -14,7 +14,7 @@ Read [PLAN.md](PLAN.md) before starting any milestone, and keep it up to date (t
 
 ```
 packages/fig-format   # .fig zip + fig-kiwi + kiwi decode/encode, blob codecs (pure, no policy)
-packages/fig-model    # document tree, instances, variables, auto layout (layout.ts), editing (edit.ts), components (components.ts), fonts, SVG paths/import (vector-path.ts, svg-import.ts)
+packages/fig-model    # document tree, instances, variables, auto layout (layout.ts), editing (edit.ts), components (components.ts), fonts, SVG paths/import (vector-path.ts, svg-import.ts), shape outlines (outline.ts), instance-overridable fields (instance-fields.ts)
 packages/fig-render   # node → SVG / PNG (resvg); render-diff tests against Figma exports
 packages/mcp-server   # MCP tools (Figma-compatible names + figtional_* extras), Workspace (source scoping), use_figma + Plugin API subset (plugin-api.ts builds `figma`; node members in node-*.ts, styles, variables, queries and helpers in plugin-*.ts), asset server
 packages/viewer       # read-only web viewer: src/server.ts (API) + static/ (plain JS client, no build step)
@@ -54,7 +54,7 @@ Cross-platform: the code must work on Windows, macOS and Linux. Use `node:path`/
 - Tree: `parentIndex.guid` = parent, `parentIndex.position` = fractional-index string (sort lexicographically by code unit).
 - Node id = `${guid.sessionID}:${guid.localID}`. In Figma URLs it is written `1-4`.
 - Root `DOCUMENT` → `CANVAS` (pages). `Internal Only Canvas` is an internal page and is hidden in user-facing lists.
-- Node types seen: FRAME, TEXT, ROUNDED_RECTANGLE, ELLIPSE, LINE, VECTOR, REGULAR_POLYGON, BOOLEAN_OPERATION, SECTION, SYMBOL (component), INSTANCE, BRUSH, VARIABLE_SET, VARIABLE.
+- Node types seen: FRAME, TEXT, ROUNDED_RECTANGLE, ELLIPSE, LINE, VECTOR, REGULAR_POLYGON, STAR, BOOLEAN_OPERATION, SECTION, SYMBOL (component), INSTANCE, BRUSH, VARIABLE_SET, VARIABLE.
 - TEXT: `textData` is the source of truth. `derivedTextData` (layout + glyph blobs) is a cache and goes stale on edit.
 - Message fields must be re-encoded **in each object's own key order** (`OrderedEncoder`): that is what makes round-trips byte-identical. Don't rebuild node objects with a different key order; add new fields at the end.
 - Library assets the file uses (components, styles, variables) are **embedded** on the internal page and found by `key` (`assetRef.key`). Paints also store their resolved values inline. A component that is truly missing gets a placeholder, with no attempt to approximate it.
