@@ -466,7 +466,11 @@ export function createStyleApi(deps: StyleDeps) {
     const want = STYLE_REF_FIELDS[refField]!;
     const raw = doc.nodes.get(nodeId);
     if (!id) {
-      if (raw?.[refField]) {
+      if (!raw) {
+        // Inside an instance: an override with Figma's "no style" reference.
+        if (doc.getNodeById(nodeId)?.data[refField])
+          editRaw(nodeId, { [refField]: { guid: { sessionID: 0xffffffff, localID: 0xffffffff } } });
+      } else if (raw[refField]) {
         delete session.raw(nodeId)[refField];
         session.markDirty(nodeId);
       }
@@ -481,6 +485,11 @@ export function createStyleApi(deps: StyleDeps) {
     for (const v of want.values) {
       const src = s[styleValueField(refField, v)];
       if (src !== undefined) fields[v] = structuredClone(src);
+    }
+    if (!raw) {
+      // Inside an instance the reference is an override too.
+      editRaw(nodeId, { ...fields, [refField]: styleRef(s) }, { text: want.type === 'TEXT' });
+      return;
     }
     editRaw(nodeId, fields, { text: want.type === 'TEXT' });
     session.raw(nodeId)[refField] = styleRef(s);

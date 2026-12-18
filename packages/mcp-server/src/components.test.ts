@@ -160,6 +160,40 @@ describe('instance roots', () => {
     expect(r.ok, r.text).toBe(true);
     expect(r.json()).toEqual({ swapped: 0.5, nested: 0.5 });
   });
+
+  it('keep the size of a resized layer when swapped, and take the new size otherwise', async () => {
+    const r = await run(`
+      const big = figma.createComponent(); big.name = 'Big'; big.resize(100, 100);
+      const other = figma.createComponent(); other.name = 'Other'; other.resize(60, 60); other.x = 200;
+      const holder = figma.createComponent(); holder.y = 200; holder.resize(100, 100);
+      const resized = big.createInstance(); holder.appendChild(resized); resized.resize(24, 24);
+      const plain = big.createInstance(); holder.appendChild(plain); plain.x = 30;
+      const k1 = holder.addComponentProperty('A', 'INSTANCE_SWAP', big.id);
+      const k2 = holder.addComponentProperty('B', 'INSTANCE_SWAP', big.id);
+      resized.componentPropertyReferences = { mainComponent: k1 };
+      plain.componentPropertyReferences = { mainComponent: k2 };
+      const h = holder.createInstance(); h.y = 400;
+      h.setProperties({ [k1]: other.id, [k2]: other.id });
+      const i = big.createInstance(); i.resize(30, 30); i.y = 600; i.swapComponent(other);
+      return { resized: [h.children[0].width, h.children[0].height], plain: [h.children[1].width, h.children[1].height], swapped: [i.width, i.height] };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    // Figma's rule (fig-format.md §8.1): a resized layer keeps its size, an unresized one takes the new.
+    expect(r.json()).toEqual({ resized: [24, 24], plain: [60, 60], swapped: [30, 30] });
+  });
+
+  it('keeps an instance as it is when setProperties sets the variant it already has', async () => {
+    const r = await run(`
+      const a = figma.createComponent(); a.name = 'State=On';
+      const b = figma.createComponent(); b.name = 'State=Off'; b.x = 200;
+      const set = figma.combineAsVariants([a, b], figma.currentPage);
+      const i = a.createInstance(); i.y = 300; i.resize(40, 40);
+      i.setProperties({ State: 'On' });
+      return [i.mainComponent.id === a.id, i.width, i.height];
+    `);
+    expect(r.ok, r.text).toBe(true);
+    expect(r.json()).toEqual([true, 40, 40]);
+  });
 });
 
 describe('variants', () => {

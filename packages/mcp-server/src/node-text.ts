@@ -8,6 +8,7 @@ export function textMembers(rt: PluginRuntime) {
     detachStyle,
     doc,
     editRaw,
+    flushLayout,
     isFontLoaded,
     requireFonts,
     scene,
@@ -169,6 +170,9 @@ export function textMembers(rt: PluginRuntime) {
       requireFonts(this._d);
       if (!['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE'].includes(v))
         throw new Error(`Invalid textAutoResize "${v}"`);
+      // Figma sizes text as soon as it changes: the new mode starts from that size (e.g. HEIGHT keeps
+      // the width the text had), not from a size measured later.
+      flushLayout();
       editRaw(this.id, { textAutoResize: v === 'TRUNCATE' ? 'NONE' : v }, { text: true });
     }
     get textCase() {

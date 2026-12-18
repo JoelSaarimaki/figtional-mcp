@@ -69,6 +69,23 @@ describe('node properties', () => {
     });
   });
 
+  it('sizes wrapping text from the width it has when switched to HEIGHT, and on resize', async () => {
+    const r = await run(`
+      const t = figma.createText();
+      t.characters = 'one two three four five six seven eight nine ten';
+      t.textAutoResize = 'HEIGHT'; // nothing has read the size yet
+      const auto = [t.width, t.height];
+      t.resize(t.width / 2, t.height);
+      return { auto, half: [t.width, t.height] };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const o = r.json();
+    expect(o.auto[0]).toBeGreaterThan(100); // still one line, as wide as the text
+    // Half the width wraps the text again: two or three lines, depending on the words.
+    expect(o.half[1]).toBeGreaterThan(o.auto[1]);
+    expect(o.half[1]).toBeLessThanOrEqual(o.auto[1] * 3);
+  });
+
   it('truncates text at maxLines with an ellipsis', async () => {
     const r = await run(`
       const t = figma.createText(); t.textAutoResize = 'HEIGHT'; t.resize(60, 20);

@@ -441,6 +441,7 @@ export class FigDocument {
     const data: NodeChange = { ...src };
     for (const o of ctx.overrides.get(key) ?? []) {
       for (const [f, v] of Object.entries(o)) if (!OVERRIDE_FIELDS_SKIP.has(f)) data[f] = v;
+      this.applyStyleOverrides(data, o);
       // Property assignments targeted at a nested instance become that instance's own.
       if (o.componentPropAssignments) {
         data.componentPropAssignments = [
@@ -470,6 +471,11 @@ export class FigDocument {
         const overridden = new Set<string>();
         for (const o of ctx.overrides.get(key) ?? []) for (const f of Object.keys(o)) overridden.add(f);
         for (const f of Object.keys(d ?? {})) overridden.add(f);
+        // A layer resized in its component keeps that size; otherwise it takes the new one's
+        // (verified: TTRPG, 291 unresized swaps take the new size; in a 2026 export, 1000×1000 icons
+        // swapped into resized 24×24 and 18×18 layers keep the layer's size).
+        if (swapResizeKept(src, this.nodes.get(guidToString(src.symbolData?.symbolID ?? swapped))))
+          overridden.add('size');
         for (const f of INSTANCE_FIELDS) {
           if (overridden.has(f)) continue;
           if (symbol[f] !== undefined) data[f] = symbol[f];
@@ -549,6 +555,19 @@ export class FigDocument {
     return this.propDefParentCache;
   }
 
+  /**
+   * An override that sets a style without its values (`styleIdForFill` without `fillPaints`, and
+   * so on) gives the layer the style's values: Figma draws the style (verified: a 2026 export with
+   * 234 fill-style-only and 6 stroke-style-only overrides, against Figma's PNG export).
+   */
+  private applyStyleOverrides(data: NodeChange, o: Record<string, any>): void {
+    for (const [ref, field, from] of STYLE_VALUE_FIELDS) {
+      if (!o[ref] || field in o) continue;
+      const style = this.resolveStyleRef(o[ref]);
+      if (style?.[from] !== undefined) data[field] = structuredClone(style[from]);
+    }
+  }
+
   /** A style, variable or component by its library key (`assetRef.key`). */
   getByKey(key: string): NodeChange | undefined {
     return this.byKey.get(key);
@@ -599,6 +618,20 @@ export function isGroupData(n: NodeChange): boolean {
     (!n.stackMode || n.stackMode === 'NONE')
   );
 }
+
+/** True when an instance layer was resized away from its own component's size. */
+export function swapResizeKept(layer: NodeChange, original: NodeChange | undefined): boolean {
+  const a = layer.size;
+  const b = original?.size;
+  return !!a && !!b && (Math.abs(a.x - b.x) > 0.01 || Math.abs(a.y - b.y) > 0.01);
+}
+
+/** Style reference field, the node field it sets, and the style node's field holding the value. */
+const STYLE_VALUE_FIELDS: [string, string, string][] = [
+  ['styleIdForFill', 'fillPaints', 'fillPaints'],
+  ['styleIdForStrokeFill', 'strokePaints', 'fillPaints'],
+  ['styleIdForEffect', 'effects', 'effects'],
+];
 
 interface ParentResize {
   parent: NodeChange;

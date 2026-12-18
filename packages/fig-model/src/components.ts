@@ -12,7 +12,7 @@
  * - Instance values: `componentPropAssignments` [{ defID, value, varValue }].
  */
 import { type GUID, type NodeChange, guidToString, isNullGuid } from '@figtional/fig-format';
-import { type FigDocument, type SceneNode, assignmentValue } from './document.js';
+import { type FigDocument, type SceneNode, assignmentValue, swapResizeKept } from './document.js';
 import type { EditSession } from './edit.js';
 import { keyBetween } from './fractional-index.js';
 import { INSTANCE_FIELDS } from './instance-fields.js';
@@ -22,8 +22,9 @@ export { INSTANCE_FIELDS };
 export type PropType = 'TEXT' | 'BOOLEAN' | 'INSTANCE_SWAP' | 'VARIANT';
 
 /** Copies the component's own fields onto an instance (missing ones are removed). */
-export function copyInstanceFields(target: NodeChange, from: NodeChange): void {
+export function copyInstanceFields(target: NodeChange, from: NodeChange, keepSize = false): void {
   for (const f of INSTANCE_FIELDS) {
+    if (keepSize && f === 'size') continue;
     if (from[f] !== undefined) target[f] = structuredClone(from[f]);
     else delete target[f];
   }
@@ -587,13 +588,18 @@ export class ComponentOps {
       if (!target)
         throw new Error(`Unable to find a variant with those property values: ${variantName([...want])}`);
       finalMain = target;
-      if (inst.isInstanceSublayer) fields.overriddenSymbolID = { ...target.guid };
+      // Setting the values it already has is no switch: the instance keeps its layout.
+      if (guidToString(target.guid) === guidToString(main.data.guid)) {
+        // nothing to swap
+      } else if (inst.isInstanceSublayer) fields.overriddenSymbolID = { ...target.guid };
       else {
         const raw = this.session.raw(inst.id);
+        const keepSize = swapResizeKept(raw, main.data);
         raw.symbolData = { ...(raw.symbolData ?? {}), symbolID: { ...target.guid } };
         delete raw.derivedSymbolData;
-        // The instance now looks like the new variant (keeping its position).
-        copyInstanceFields(raw, target);
+        // The instance now looks like the new variant (keeping its position, and its size if it
+        // was resized).
+        copyInstanceFields(raw, target, keepSize);
       }
     }
     fields.componentPropAssignments = keyAssignmentsToVariant(assignments, main.data, finalMain);

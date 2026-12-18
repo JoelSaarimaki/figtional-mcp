@@ -5,6 +5,7 @@ import {
   copyInstanceFields,
   parseVariantName,
   propertyDefinitionMap,
+  swapResizeKept,
 } from '@figtional/fig-model';
 import { IDENTITY_T, OVERRIDE_FIELD_NAMES, componentKeyOf, deepFreeze } from './plugin-values.js';
 import { FigtionalUnsupported } from './unsupported.js';
@@ -140,14 +141,17 @@ export function componentsMembers(rt: PluginRuntime) {
       if (this.type !== 'INSTANCE') throw typeError('swapComponent', this.type);
       if (component?.type !== 'COMPONENT') throw new Error('Expected a component node');
       const raw = session.raw(this.id);
+      const old = this._s.mainComponent;
+      const keepSize = swapResizeKept(raw, old ? session.raw(old.id) : undefined);
       raw.symbolData = {
         ...raw.symbolData,
         symbolID: { ...session.raw(component.id).guid },
         symbolOverrides: [],
       };
       delete raw.derivedSymbolData;
-      // The instance now looks like the new component at its root too (keeping its position).
-      copyInstanceFields(raw, session.raw(component.id));
+      // The instance now looks like the new component at its root too (keeping its position, and
+      // its size if it was resized).
+      copyInstanceFields(raw, session.raw(component.id), keepSize);
       session.markDirty(this.id);
     }
     setProperties(props: Record<string, unknown>) {

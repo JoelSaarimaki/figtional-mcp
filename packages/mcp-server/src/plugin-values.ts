@@ -204,7 +204,7 @@ export function effectFromPlugin(e: any, path: string): any {
 
 /**
  * How a node refers to a variable: local ones by guid, library ones by `assetRef` with the key and
- * the variable's `version`, as Figma writes them (in Local PtoX designs, 5,955 of 5,961 library
+ * the variable's `version`, as Figma writes them (in a 2026 export, 5,955 of 5,961 library
  * aliases carry the variable's own version).
  */
 export function variableAlias(v: NodeChange): Record<string, unknown> {

@@ -4,6 +4,7 @@
  * (docs/figma-mcp-tools.md §5); unsupported APIs throw NotSupportedInFigtional.
  */
 import {
+  type Matrix,
   type NodeChange,
   decodeVectorNetwork,
   encodeVectorNetwork,
@@ -112,6 +113,11 @@ const SUBLAYER_OVERRIDES = [
   'rectangleBottomLeftCornerRadius',
   'rectangleBottomRightCornerRadius',
   'effects',
+  // Style references (Figma writes them in overrides, with or without the values).
+  'styleIdForFill',
+  'styleIdForStrokeFill',
+  'styleIdForEffect',
+  'styleIdForText',
 ];
 
 /** Plugin id under which use_figma's own plugin data is stored (Figma MCP's id isn't known). */
@@ -303,11 +309,37 @@ export function createFigmaApi(ctx: ApiContext) {
     }
     if (node.type === 'TEXT' && d.textAutoResize === 'WIDTH_AND_HEIGHT') fields.textAutoResize = 'NONE';
     if (node.type === 'TEXT') requireFonts(d);
-    editRaw(node.id, fields);
+    // Auto-height text takes the new width and measures its height again, as in Figma.
+    editRaw(node.id, fields, { text: node.type === 'TEXT' });
     if (sublayer) return; // its content follows its constraints when the instance is expanded
     const raw = session.raw(node.id);
     session.invalidateGeometry(raw);
     if (constraints) session.constrainChildren(raw, from, to);
+  }
+
+  /**
+   * `'prop' in node` is true only for members the node's type has, as in Figma (scripts guard with
+   * `'layoutMode' in node`). Getters that throw "no such property" for this type don't count.
+   */
+  function hasMember(target: any, p: string | symbol): boolean {
+    if (!(p in target)) return false;
+    if (typeof p !== 'string' || Object.prototype.hasOwnProperty.call(target, p)) return true;
+    const types =
+      METHOD_TYPES[p] ??
+      (/^(set|get)Range[A-Z]/.test(p) && typeof target[p] === 'function' ? ['TEXT'] : undefined);
+    if (types) return types.includes(target.type);
+    for (let o = Object.getPrototypeOf(target); o; o = Object.getPrototypeOf(o)) {
+      const d = Object.getOwnPropertyDescriptor(o, p);
+      if (!d) continue;
+      if (!d.get) return true;
+      try {
+        d.get.call(target);
+        return true;
+      } catch (e) {
+        return !(e instanceof TypeError && /no such property/.test(e.message));
+      }
+    }
+    return true;
   }
 
   const wrap = (s: SceneNode | undefined): any => {
@@ -321,6 +353,7 @@ export function createFigmaApi(ctx: ApiContext) {
             ? new DocumentNode(s.id)
             : new Node(s.id);
       Object.preventExtensions(w);
+      w = new Proxy(w, { has: hasMember });
       wrappers.set(s.id, w);
     }
     return w;
@@ -335,7 +368,7 @@ export function createFigmaApi(ctx: ApiContext) {
       if (bad.length) {
         throw new FigtionalUnsupported(
           `changing ${bad.join(', ')} on a layer inside an instance`,
-          'Supported overrides: characters, visible, fills, strokes, opacity, name, text styles, size (resize, rescale), stroke weights, corner radii, effects, auto-layout sizing, spacing and padding. Detach the instance or edit the main component instead.',
+          'Supported overrides: characters, visible, fills, strokes, opacity, name, text, fill, stroke and effect styles, size (resize, rescale), stroke weights, corner radii, effects, auto-layout sizing, spacing and padding. Detach the instance or edit the main component instead.',
         );
       }
       session.setOverride(s, fields);
@@ -411,6 +444,37 @@ export function createFigmaApi(ctx: ApiContext) {
     'BOOLEAN_OPERATION',
   ];
   const FRAMELIKE = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'];
+
+  /** Node types that have each type-specific method (Figma's mixins). */
+  const CHILDREN = [...CONTAINER, 'PAGE', 'DOCUMENT'];
+  const METHOD_TYPES: Record<string, string[]> = {
+    createInstance: ['COMPONENT'],
+    ...Object.fromEntries(
+      ['resetOverrides', 'detachInstance', 'swapComponent', 'setProperties', 'getMainComponentAsync'].map(
+        (m) => [m, ['INSTANCE']],
+      ),
+    ),
+    ...Object.fromEntries(
+      ['insertCharacters', 'deleteCharacters', 'getStyledTextSegments', 'setTextStyleIdAsync'].map((m) => [
+        m,
+        ['TEXT'],
+      ]),
+    ),
+    setGridStyleIdAsync: FRAMELIKE,
+    setExplicitVariableModeForCollection: [...FRAMELIKE, 'SECTION'],
+    clearExplicitVariableModeForCollection: [...FRAMELIKE, 'SECTION'],
+    ...Object.fromEntries(
+      [
+        'appendChild',
+        'insertChild',
+        'findAll',
+        'findOne',
+        'findChildren',
+        'findChild',
+        'findAllWithCriteria',
+      ].map((m) => [m, CHILDREN]),
+    ),
+  };
 
   class BaseNode {
     constructor(readonly id: string) {}
@@ -520,7 +584,10 @@ export function createFigmaApi(ctx: ApiContext) {
       if (child.type === 'PAGE') throw new Error('Cannot move a page into a node');
       // Like Figma, reparenting keeps the child's x/y relative to its parent (Figma's own skills:
       // "Reparenting preserves relative x/y values"), so its position on the canvas may change.
+      // Inside a group that parent is the group's container.
+      const t = pluginTransform(childScene, childScene.data.transform);
       session.move(child.id, this.id, index);
+      setPluginTransform(scene(child.id), t);
       session.markDirty(this.id);
     }
   }
@@ -584,6 +651,24 @@ export function createFigmaApi(ctx: ApiContext) {
     }
   }
 
+  /**
+   * Groups and boolean operations have no coordinates of their own in the Plugin API: a layer in
+   * one is placed relative to the nearest other container, as in Figma. In the file it is stored
+   * relative to the group.
+   */
+  function groupOffset(s: SceneNode): Matrix {
+    let m = IDENTITY_T as Matrix;
+    for (let p = s.parent; p && (p.type === 'GROUP' || p.figType === 'BOOLEAN_OPERATION'); p = p.parent)
+      m = multiply(p.relativeTransform, m);
+    return m;
+  }
+  function pluginTransform(s: SceneNode, own: Matrix = s.relativeTransform): Matrix {
+    return multiply(groupOffset(s), own ?? IDENTITY_T);
+  }
+  function setPluginTransform(s: SceneNode, t: Matrix): void {
+    editRaw(s.id, { transform: multiply(invert(groupOffset(s)), t) });
+  }
+
   class Node extends BaseNode {
     // ------------------------------------------------ general
     get visible() {
@@ -635,19 +720,17 @@ export function createFigmaApi(ctx: ApiContext) {
     // ------------------------------------------------ geometry
     get x() {
       flushLayout();
-      return this._s.relativeTransform.m02;
+      return pluginTransform(this._s).m02;
     }
     set x(v: number) {
-      const t = { ...(this._d.transform ?? IDENTITY_T), m02: Number(v) };
-      editRaw(this.id, { transform: t });
+      setPluginTransform(this._s, { ...pluginTransform(this._s, this._d.transform), m02: Number(v) });
     }
     get y() {
       flushLayout();
-      return this._s.relativeTransform.m12;
+      return pluginTransform(this._s).m12;
     }
     set y(v: number) {
-      const t = { ...(this._d.transform ?? IDENTITY_T), m12: Number(v) };
-      editRaw(this.id, { transform: t });
+      setPluginTransform(this._s, { ...pluginTransform(this._s, this._d.transform), m12: Number(v) });
     }
     get width() {
       flushLayout();
@@ -659,20 +742,18 @@ export function createFigmaApi(ctx: ApiContext) {
     }
     get rotation() {
       flushLayout();
-      return rotationDegrees(this._s.relativeTransform);
+      return rotationDegrees(pluginTransform(this._s));
     }
     set rotation(deg: number) {
-      const t = this._d.transform ?? IDENTITY_T;
+      const t = pluginTransform(this._s, this._d.transform);
       const a = (-Number(deg) * Math.PI) / 180;
-      editRaw(this.id, {
-        transform: {
-          m00: Math.cos(a),
-          m01: -Math.sin(a),
-          m02: t.m02,
-          m10: Math.sin(a),
-          m11: Math.cos(a),
-          m12: t.m12,
-        },
+      setPluginTransform(this._s, {
+        m00: Math.cos(a),
+        m01: -Math.sin(a),
+        m02: t.m02,
+        m10: Math.sin(a),
+        m11: Math.cos(a),
+        m12: t.m12,
       });
     }
     get absoluteTransform() {
@@ -685,7 +766,7 @@ export function createFigmaApi(ctx: ApiContext) {
     }
     get relativeTransform() {
       flushLayout();
-      const t = this._s.relativeTransform;
+      const t = pluginTransform(this._s);
       return [
         [t.m00, t.m01, t.m02],
         [t.m10, t.m11, t.m12],
@@ -955,6 +1036,7 @@ export function createFigmaApi(ctx: ApiContext) {
     doc,
     dynamicPage,
     editRaw,
+    flushLayout,
     isFontLoaded,
     networkOf,
     pageId,

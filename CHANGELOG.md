@@ -6,6 +6,18 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.3.3]
+
+### Fixed
+
+- `use_figma`: wrapping text could get a height of one word per line. Text set and then switched to `textAutoResize = 'HEIGHT'` before anything read its size was measured at its old, empty width, and `resize()` on auto-height text didn't measure it again. Both now size the text as Figma does.
+- `use_figma`: `x`, `y`, `relativeTransform` and `rotation` of layers inside groups and boolean operations were relative to the group, not to the group's frame as in Figma. Scripts that moved such layers put them in the wrong place, and moving a layer into a group shifted it.
+- Swapping a nested instance (instance-swap property or variant) gave it the new component's size even when the layer had been resized, so icons drawn at 1000×1000 and used at 24×24 grew to full size and disappeared from view. A resized layer now keeps its size, as in Figma; `swapComponent` and variant switches on resized instances do the same.
+- `use_figma`: `setProperties` with the variant an instance already has threw away the instance's stored layout as if it had switched variant.
+- Layers inside instances whose override sets only a fill, stroke or effect style (no values, as Figma often stores it) were drawn with the component's own colour instead of the style's.
+- `use_figma`: `'prop' in node` was true for every Plugin API member, so guards such as `'children' in node` passed and the property then threw. It is now false for members the node's type doesn't have, as in Figma.
+- `use_figma`: `setFillStyleIdAsync` and the other style setters failed on layers inside instances ("node … does not exist"). The style reference is now stored as an override, as in Figma's files.
+
 ## [0.3.2]
 
 ### Added
@@ -147,7 +159,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.2...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.3...development
+[0.3.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.2.1...v0.3.0
