@@ -309,7 +309,8 @@ export function createFigmaApi(ctx: ApiContext) {
     }
     if (node.type === 'TEXT' && d.textAutoResize === 'WIDTH_AND_HEIGHT') fields.textAutoResize = 'NONE';
     if (node.type === 'TEXT') requireFonts(d);
-    editRaw(node.id, fields);
+    // Auto-height text takes the new width and measures its height again, as in Figma.
+    editRaw(node.id, fields, { text: node.type === 'TEXT' });
     if (sublayer) return; // its content follows its constraints when the instance is expanded
     const raw = session.raw(node.id);
     session.invalidateGeometry(raw);
@@ -1035,6 +1036,7 @@ export function createFigmaApi(ctx: ApiContext) {
     doc,
     dynamicPage,
     editRaw,
+    flushLayout,
     isFontLoaded,
     networkOf,
     pageId,
