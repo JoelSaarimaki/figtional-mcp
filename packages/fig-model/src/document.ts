@@ -383,8 +383,14 @@ export class FigDocument {
       for (const [k, list] of outer.overrides) {
         if (k.startsWith(prefix)) for (const o of list) add(k.slice(prefix.length), o);
       }
+      // An enclosing instance's derived entry may hold only some fields (e.g. just fillGeometry,
+      // verified): merge it over the nested instance's own entry instead of replacing it, so
+      // size and transform computed for the nested instance are kept.
       for (const [k, d] of outer.derived) {
-        if (k.startsWith(prefix)) derived.set(k.slice(prefix.length), d);
+        if (!k.startsWith(prefix)) continue;
+        const key = k.slice(prefix.length);
+        const own = derived.get(key);
+        derived.set(key, own ? { ...own, ...d } : d);
       }
       props = new Map(outer.props); // outer assignments stay visible for nested refs
     }

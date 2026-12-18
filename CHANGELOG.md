@@ -10,6 +10,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 - Component slots: an instance whose slot is filled with other content now shows that content, in screenshots, the viewer and the Plugin API, instead of the component's default content.
 - Component property values that newer Figma files store only in `varValue` (for example a boolean that hides a layer) were ignored, so the layer kept the component's default. They are now applied, and `componentProperties` reports them.
+- Icons inside nested instances (for example an icon component drawn at 1000×1000 and used at 12×12 inside another component) were drawn at full size and clipped away: derived layout data from the outer instance replaced the nested instance's own instead of being merged with it.
 
 ## [0.3.0]
 
