@@ -124,6 +124,7 @@ message NodeChange {
   TextTruncation textTruncation = 110; LayoutGrid[] layoutGrids = 111; PluginData[] pluginData = 112;
   uint count = 113; float starInnerScale = 114; ArcData arcData = 115;
   ConstraintType horizontalConstraint = 116; ConstraintType verticalConstraint = 117; string sourceLibraryKey = 118;
+  GUID overrideKey = 119;
 }
 enum ConstraintType { MIN = 0; CENTER = 1; MAX = 2; STRETCH = 3; SCALE = 4; FIXED_MIN = 5; FIXED_MAX = 6; }
 message VectorData { uint vectorNetworkBlob = 1; Vector normalizedSize = 2; }

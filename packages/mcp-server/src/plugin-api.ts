@@ -35,6 +35,7 @@ import {
   transformedBounds,
   isGroupData,
   outlineOf,
+  overrideId,
   scaledFields,
 } from '@figtional/fig-model';
 import { fontFallbacksIn, renderPng, renderSvg } from '@figtional/fig-render';
@@ -387,8 +388,12 @@ export function createFigmaApi(ctx: ApiContext) {
   };
 
   const rootOverrideOf = (inst: NodeChange, create: boolean): any => {
-    const sym = inst.symbolData?.symbolID;
-    if (!sym) return undefined;
+    const symId = inst.symbolData?.symbolID;
+    if (!symId) return undefined;
+    // Keyed by the component's id in override paths: for a component copied from a library that
+    // is its library id (overrideKey), not its id in this file.
+    const symbol = doc.nodes.get(guidToString(symId));
+    const sym = symbol ? overrideId(symbol) : symId;
     const list: any[] = inst.symbolData.symbolOverrides ?? [];
     let entry = list.find(
       (o) => o.guidPath?.guids?.length === 1 && guidToString(o.guidPath.guids[0]) === guidToString(sym),
