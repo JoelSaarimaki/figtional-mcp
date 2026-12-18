@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Changed
+
+- Viewer: the top bar's "View only" label is replaced by a **Show UI** checkbox. Unchecked, it hides the layer and inspect panels so the canvas fills the window (also in links: `&ui=0`).
+
 ## [0.3.3]
 
 ### Fixed

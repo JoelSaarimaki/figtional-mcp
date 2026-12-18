@@ -286,10 +286,10 @@ figtional serve ./designs/App.fig     # one file
 figtional serve --port 4000 ./designs/
 ```
 
-- **Top bar:** file switcher, page selector, zoom, the **Prototype** toggle (connection arrows) and **Present** (click through prototype flows; a basic version of Figma's prototype player).
+- **Top bar:** file switcher, page selector, zoom, the **Prototype** toggle (connection arrows), **Present** (click through prototype flows; a basic version of Figma's prototype player) and **Show UI** (uncheck it to hide the side panels and see only the canvas).
 - **Left:** the layer tree. **Right:** the inspect panel (position, auto layout, fills, text, components, variables, prototype) and a **File** tab with variables per mode and styles.
 - **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll to zoom. Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 zooms to fit, Shift+2 zooms to the selection.
-- **Links:** `?file=<key>&page=<id>&node-id=1-4`, plus `&proto=1` or `&present=1`.
+- **Links:** `?file=<key>&page=<id>&node-id=1-4`, plus `&proto=1`, `&present=1` or `&ui=0` (side panels hidden).
 - **Read-only, local.** It only listens on `127.0.0.1`. It can run at the same time as the MCP server, and reloads the open file within about 2 seconds when it changes on disk (see [step 5](#5-watch-the-files-in-the-viewer)).
 - **Without arguments** it serves every `.fig` below the current folder. To avoid long scans it refuses drive roots, your home folder and system folders, and stops after 2,000 folders.
 

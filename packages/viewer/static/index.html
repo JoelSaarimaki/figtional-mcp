@@ -21,9 +21,11 @@
         <button id="zoom-label" title="Zoom to fit (Shift+1)">100%</button>
         <button id="zoom-in" title="Zoom in (+)">+</button>
       </div>
-      <span class="readonly" title="Figtional's viewer cannot edit files">View only</span>
+      <label class="toggle" title="Show the layers and inspect panels">
+        <input type="checkbox" id="ui-toggle" checked /> Show UI
+      </label>
     </header>
-    <main class="layout">
+    <main id="layout" class="layout">
       <aside class="panel left">
         <div class="panel-title">Layers</div>
         <div id="layers" class="layers" role="tree"></div>

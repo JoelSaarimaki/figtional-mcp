@@ -34,6 +34,7 @@ const state = {
   panY: 0,
   selected: null, // /api/node result
   showProto: false,
+  showUi: true,
   proto: null,
 };
 
@@ -50,6 +51,7 @@ function readUrl() {
     node: p.get('node-id'),
     proto: p.get('proto') === '1',
     present: p.get('present') === '1',
+    ui: p.get('ui') !== '0',
   };
 }
 function writeUrl() {
@@ -58,6 +60,7 @@ function writeUrl() {
   if (state.page) p.set('page', state.page.id);
   if (state.selected) p.set('node-id', state.selected.id.replace(/:/g, '-'));
   if (state.showProto) p.set('proto', '1');
+  if (!state.showUi) p.set('ui', '0');
   history.replaceState(null, '', `?${p}`);
 }
 
@@ -76,6 +79,10 @@ async function init() {
   if (u.proto) {
     state.showProto = true;
     $('proto-toggle').checked = true;
+  }
+  if (!u.ui) {
+    $('ui-toggle').checked = false;
+    setUi(false);
   }
   await openFile(key, u.page, u.node);
   if (u.present) await openPresent();
@@ -713,6 +720,22 @@ function renderFileInfo() {
   ];
   $('fileinfo').replaceChildren(...parts.filter(Boolean));
 }
+
+// ---------------------------------------------------------------- show UI
+/** Shows or hides the layer and inspect panels, keeping the canvas content where it is on screen. */
+function setUi(show) {
+  const before = canvas.getBoundingClientRect();
+  state.showUi = show;
+  $('layout').classList.toggle('no-ui', !show);
+  const after = canvas.getBoundingClientRect();
+  state.panX += before.left - after.left;
+  state.panY += before.top - after.top;
+  applyTransform();
+}
+$('ui-toggle').onchange = (e) => {
+  setUi(e.target.checked);
+  writeUrl();
+};
 
 // ---------------------------------------------------------------- prototype connections
 $('proto-toggle').onchange = async (e) => {
