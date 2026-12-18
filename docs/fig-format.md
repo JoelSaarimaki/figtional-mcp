@@ -274,6 +274,7 @@ The stored `size` and `transform` already contain the **resolved** layout, so un
 
 ### 9.2 Bindings (Futurice)
 - **Paint colour:** `paint.colorVar = { value: { alias: <ref> }, dataType: "ALIAS", resolvedDataType: "COLOR" }`. `paint.color` still holds a resolved value (see §9.3 for which).
+- **The alias** is `{ guid }` for a local variable and `{ assetRef: { key, version } }` for a library variable, where `version` is the `VARIABLE` node's own `version` (verified: Local PtoX designs, 5,955 of 5,961 library aliases match it). **The version is required:** Figma fails to open a file ("Something went wrong") with library aliases that have only a `key` (compat log, 0.3.1). The same form is used in `variableConsumptionMap`.
 - **Other fields:** `node.variableConsumptionMap.entries[]: { variableData: { value: { alias }, dataType: "ALIAS", resolvedDataType: "FLOAT" }, variableField: "STACK_PADDING_LEFT" | "STACK_PADDING_TOP" | … }` (1,144 nodes).
 - Component property bindings use `parameterConsumptionMap` with `propRefValue` (§8.2; 2,447 nodes).
 

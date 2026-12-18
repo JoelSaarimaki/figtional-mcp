@@ -1,7 +1,7 @@
 /** Plugin API node members: Explicit variable modes and variable bindings. Mixed into the node class by createFigmaApi. */
 import { type NodeChange, guidToString } from '@figtional/fig-format';
 import { collectionInfo, effectiveMode } from '@figtional/fig-model';
-import { FIELD_TO_VARIABLE, collectionById, variableById } from './plugin-values.js';
+import { FIELD_TO_VARIABLE, collectionById, variableAlias, variableById } from './plugin-values.js';
 import { FigtionalUnsupported } from './unsupported.js';
 import { NodeMembers, type PluginRuntime } from './plugin-runtime.js';
 
@@ -127,7 +127,7 @@ export function variablesMembers(rt: PluginRuntime) {
               : 'FLOAT';
         entries.push({
           variableData: {
-            value: { alias: { guid: { ...v.guid } } },
+            value: { alias: variableAlias(v) },
             dataType: 'ALIAS',
             resolvedDataType: resolved,
           },

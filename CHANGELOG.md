@@ -18,6 +18,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
+- Figma couldn't open files ("Something went wrong") where `use_figma` had bound paints to library colour variables: the references lacked the variable's version, which Figma requires. Number fields bound to library variables (`setBoundVariable`) referred to them by internal id instead of by key and version; they now use Figma's form too.
 - Overrides on layers two or more instances deep were stored at a path relative to the nearest instance instead of the outermost one, so they didn't show up after saving.
 - An auto-layout instance that its parent resized afterwards (for example an absolutely positioned instance whose auto-layout parent grew) lost its laid-out content and was drawn from the component again.
 - Vectors that only have stored outlines (no vector network), such as icons inside instances, are stretched with their layer when it is resized, instead of keeping their old size.

@@ -92,7 +92,7 @@ export function paintFromPlugin(doc: FigDocument, p: any, path: string): any {
       if (!v) throw new Error(`Variable ${id} not found`);
       out.colorVar = {
         value: {
-          alias: v.key && v.sourceLibraryKey ? { assetRef: { key: v.key } } : { guid: { ...v.guid } },
+          alias: variableAlias(v),
         },
         dataType: 'ALIAS',
         resolvedDataType: 'COLOR',
@@ -201,6 +201,17 @@ export function effectFromPlugin(e: any, path: string): any {
 }
 
 // ------------------------------------------------------------------ variables
+
+/**
+ * How a node refers to a variable: local ones by guid, library ones by `assetRef` with the key and
+ * the variable's `version`, as Figma writes them (in Local PtoX designs, 5,955 of 5,961 library
+ * aliases carry the variable's own version).
+ */
+export function variableAlias(v: NodeChange): Record<string, unknown> {
+  if (v.key && v.sourceLibraryKey)
+    return { assetRef: { key: v.key, ...(v.version ? { version: v.version } : {}) } };
+  return { guid: { ...v.guid } };
+}
 
 export function variableById(doc: FigDocument, id: string): NodeChange | undefined {
   const m = /^VariableID:(.+)$/.exec(id);
