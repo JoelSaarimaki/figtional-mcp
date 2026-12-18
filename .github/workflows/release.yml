@@ -24,6 +24,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # A release pull request must already contain the "Release X.Y.Z" commit (npm run release):
+      # merging one without it leaves main with an unreleased version and an untagged commit.
+      - name: Check that the pull request is a prepared release
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-release-pr.mjs
       - name: Check that the tag matches the version
         if: startsWith(github.ref, 'refs/tags/')
         run: |

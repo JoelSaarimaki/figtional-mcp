@@ -20,7 +20,7 @@ Packages live in `packages/`: `fig-format` (reading and writing `.fig` files), `
 
 | Branch | Purpose |
 |---|---|
-| `main` | Released code only. Every commit on `main` is a release and carries a version tag (`v0.1.0`, `v0.1.1`, …). Never commit to it directly. |
+| `main` | Released code only. `main` only moves by a release (a merged `Release X.Y.Z` pull request), and its tip always carries that version's tag (`v0.1.0`, `v0.1.1`, …). Never commit to it directly. |
 | `development` | The integration branch: all work lands here first. Pull requests should target `development` (GitHub suggests `main`, the repository's default branch, so change the base branch when you open one). |
 | `feature/<short-name>`, `fix/<short-name>` | Optional short-lived branches for larger changes; open a pull request into `development`. |
 
@@ -34,13 +34,15 @@ Figtional has **one version** for the whole project (root `package.json` and eve
 - **Minor and major versions are raised only when explicitly decided** (for example "the next release is 0.2.0").
 - Documentation refers to versions, not dates ("verified in 0.1.0").
 
-A release is the merge of `development` into `main`:
+A release is **one pull request** from `development` into `main` that already contains the version bump. There is no separate pull request just for the version or the tag: the release commit is part of the pull request, so it is reviewed and tested together with the changes it releases.
 
 1. On `development`, check that `[Unreleased]` in CHANGELOG.md describes the changes, then run `npm run release` (or `npm run release -- minor` / `-- major` when that was decided). It sets the new version everywhere, moves the changelog entries under it and updates the lockfile.
 2. Commit with the message `Release X.Y.Z` and push `development`.
-3. Open a pull request from `development` to `main`. Besides CI, it runs the **Release** workflow's build and smoke tests (without publishing), so the downloads are known to work on every OS before the merge. Merge it with a **merge commit** (not squash, so both branches share history).
+3. Open a pull request from `development` to `main`, titled `Release X.Y.Z` (see [Pull requests](#pull-requests)). Besides CI, it runs the **Release** workflow's build and smoke tests (without publishing), so the downloads are known to work on every OS before the merge, and its "prepared release" check (`scripts/check-release-pr.mjs`) fails until steps 1–2 are in the pull request: the version has a CHANGELOG section, `[Unreleased]` is empty and the version isn't tagged yet. Merge it with a **merge commit** (not squash, so both branches share history) once the checks are green.
 4. Tag the merge on `main` and push the tag: `git tag -a vX.Y.Z -m "Figtional X.Y.Z"` then `git push origin main vX.Y.Z`. The tag starts the **Release** workflow (`.github/workflows/release.yml`): it builds the downloads, smoke-tests the zip on Windows, macOS and Linux (x64 and ARM, Node.js 22.15.0 and 24), and publishes a GitHub release with the changelog section as notes. Check that it went green.
 5. Fast-forward `development` to `main`: `git checkout development && git merge --ff-only main && git push`.
+
+**If a pull request reached `main` without the release commit** (merged before steps 1–2), don't open a second pull request only for the version. On `development`, which then equals `main`, run step 1 and step 2, then fast-forward `main` to that commit and tag it: `git push origin development:main`, then `git tag -a vX.Y.Z -m "Figtional X.Y.Z"` and `git push origin vX.Y.Z`. This is the one exception to "never commit to `main` directly": `main` only moves forward to a commit `development` already has, the release commit changes nothing but versions and the changelog, and the tag's Release workflow still builds and smoke-tests everything before publishing. The merge commit left behind on `main` stays untagged (it happened for 0.3.1).
 
 #### With GitHub Desktop
 

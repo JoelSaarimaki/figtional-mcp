@@ -76,7 +76,7 @@ Cross-platform: the code must work on Windows, macOS and Linux. Use `node:path`/
 
 - Work on `development` (or a `feature/…` / `fix/…` branch off it). **Never commit to `main` directly**: `main` only receives release merges from `development`.
 - Add every user-visible change to `[Unreleased]` in CHANGELOG.md (Added / Changed / Fixed / Removed) in the same commit.
-- **Don't bump versions** while working. A release (merging `development` into `main`) raises the patch version via `npm run release`. Raise minor or major only when the user explicitly says so. The full procedure is in CONTRIBUTING.md "Versions and releases".
+- **Don't bump versions** while working: `npm run release` raises the patch version when a release is prepared. Raise minor or major only when the user explicitly says so. A release is **one** `development` → `main` pull request that already contains the `Release X.Y.Z` commit (the Release workflow checks this); never open a separate pull request just for the version or tag. If one was merged without it, use the recovery in CONTRIBUTING.md (fast-forward `main` to the release commit and tag it). The full procedure is in CONTRIBUTING.md "Versions and releases".
 - In docs, refer to versions ("verified in 0.1.0"), not dates. Log Figma import checks in `docs/compat-log.md` with the Figtional version (plus commit for unreleased builds).
 
 ## Conventions
