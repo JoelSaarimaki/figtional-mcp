@@ -12,7 +12,7 @@ npm run lint       # eslint
 npm run format     # prettier (code; Markdown is left alone)
 ```
 
-Requires Node.js 22.15 or newer (Figtional uses the zstd support in `node:zlib`). CI runs on Windows, macOS and Linux with Node 22 and 24.
+Requires Node.js 22.15 or newer (Figtional uses the zstd support in `node:zlib`). CI runs on Windows, macOS and Linux with Node 22 and 24, for pushes to `development` and for pull requests (not for `main`, which only receives commits that passed there). A newer push to the same branch or pull request cancels the running check.
 
 Packages live in `packages/`: `fig-format` (reading and writing `.fig` files), `fig-model` (document model, auto layout, editing, components), `fig-render` (SVG/PNG), `mcp-server` (MCP tools, `use_figma`), `viewer` (web viewer; the client in `static/` is plain JavaScript with no build step) and `cli` (the `figtional` command). `CLAUDE.md` describes the codebase rules in more detail.
 

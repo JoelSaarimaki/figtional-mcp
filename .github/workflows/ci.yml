@@ -1,9 +1,17 @@
 name: CI
 
+# main only receives commits that already passed here: on development and in the release pull
+# request (see CONTRIBUTING.md "Versions and releases"), so pushes to main aren't tested again.
 on:
   push:
-    branches: [main, development]
+    branches: [development]
   pull_request:
+
+# A newer push to the same branch or pull request makes a running test obsolete: cancel it, so
+# stale runs don't hold the few macOS runners.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
