@@ -16,15 +16,15 @@ Secondary deliverable: a **read-only web viewer** (`figtional serve`) that rende
 
 The files must round-trip: a `.fig` written by Figtional must open in Figma without errors or lost design data.
 
-## Status (version 0.3.0)
+## Status (version 0.3.1)
 
-The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.3.0. Work for the next release happens on the `development` branch.
+The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.3.1. Work for the next release happens on the `development` branch.
 
 | Milestone | State |
 |---|---|
 | M0 Scaffold | **Done**: npm workspaces (`fig-format`, `fig-model`, `fig-render`, `mcp-server`, `viewer`, `cli`), TS 5.9, vitest, eslint, prettier, CI matrix, LICENSE, CONTRIBUTING. |
 | M1 `fig-format` read | **Done**: lazy ZIP reader/writer, fig-kiwi container, order-preserving kiwi encoder (byte-identical round-trip on all references), path/vector-network blob codecs, atomic save with `.bak`. |
-| M2 `fig-model` read | **Done** (first version): scene tree, instance expansion (overrides, nested instances, derived data, text/visibility/swap properties), groups, styles and variables by key, explicit modes, usage collection. |
+| M2 `fig-model` read | **Done** (first version): scene tree, instance expansion (overrides, nested instances, derived data merged per field, text/visibility/swap properties, property values given only in `varValue`, slot content (0.3.1)), groups, styles and variables by key, explicit modes, usage collection. |
 | M3 MCP read tools | **Done** (first version): `whoami`, `get_metadata`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map` (empty), `create_design_system_rules`; extras behind `--extra-tools`; file/files/folder sources with realpath checks. `get_design_context` and `get_screenshot` are registered but return a `NotSupportedInFigtional` error until M7/M5. |
 | M4 `fig-format` write | **Done**: the Figma import gate passed in 0.1.0 (round-trip, fill edit and text edits; see `docs/compat-log.md`). |
 | M5 `fig-render` | **Done** (first version): SVG/PNG rendering from stored geometry and glyph outlines; fills (solid, linear/radial gradients, images in all scale modes), strokes with alignment, effects (drop/inner shadow, layer blur), clipping, masks, blend modes, mixed-style text, decorations, missing-component placeholders, font fallback for edited text. `get_screenshot` works (PNG, longest side ≤ 2048 px). Render-diff harness against all Figma exports: 21 of 23 within 2% (see `docs/fig-format.md` §13). Not yet: background blur, angular/diamond gradients (drawn as radial), auto-layout recomputation for edited content. |

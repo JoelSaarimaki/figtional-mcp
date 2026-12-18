@@ -57,6 +57,7 @@ Cross-platform: the code must work on Windows, macOS and Linux. Use `node:path`/
 - Node types seen: FRAME, TEXT, ROUNDED_RECTANGLE, ELLIPSE, LINE, VECTOR, REGULAR_POLYGON, STAR, BOOLEAN_OPERATION, SECTION, SYMBOL (component), INSTANCE, BRUSH, VARIABLE_SET, VARIABLE.
 - TEXT: `textData` is the source of truth. `derivedTextData` (layout + glyph blobs) is a cache and goes stale on edit.
 - Message fields must be re-encoded **in each object's own key order** (`OrderedEncoder`): that is what makes round-trips byte-identical. Don't rebuild node objects with a different key order; add new fields at the end.
+- Instance content = component subtree + `symbolOverrides` + `derivedSymbolData`. Derived entries from enclosing instances can be partial: merge them per field. Property assignments may hold their value only in `varValue` (use `assignmentValue()`), and slots are filled by `SLOT_CONTENT_ID` assignments pointing at `isSlotContent` frames on the internal page.
 - Library assets the file uses (components, styles, variables) are **embedded** on the internal page and found by `key` (`assetRef.key`). Paints also store their resolved values inline. A component that is truly missing gets a placeholder, with no attempt to approximate it.
 
 ## Rules
