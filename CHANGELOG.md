@@ -9,6 +9,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 ### Changed
 
 - Viewer: the top bar's "View only" label is replaced by a **Show UI** checkbox. Unchecked, it hides the layer and inspect panels so the canvas fills the window (also in links: `&ui=0`).
+- Viewer: when the open file changes on disk, the canvas keeps its zoom and position instead of zooming to fit again. A **Fit all** button next to the zoom controls zooms to everything on the page.
 
 ### Fixed
 

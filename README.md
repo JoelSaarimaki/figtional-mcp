@@ -197,7 +197,7 @@ This opens <http://127.0.0.1:3846> in your browser. Keep the terminal open while
 
 **The viewer and the agent run side by side.** The MCP server (started by your AI app, or the Claude Desktop extension) and the viewer are separate programs that read the same files, so you can start them in any order and keep both running. Only the MCP server changes files; the viewer never does.
 
-- **Automatic updates.** Every 2 seconds the viewer checks whether the open file changed on disk. When the agent saves an edit, the viewer reloads the file and keeps the page and selection you were looking at. (It pauses while the browser tab is hidden and catches up when you return.)
+- **Automatic updates.** Every 2 seconds the viewer checks whether the open file changed on disk. When the agent saves an edit, the viewer reloads the file and keeps the page, selection, zoom and position you were looking at; **Fit all** in the top bar zooms out to everything on the page. (It pauses while the browser tab is hidden and catches up when you return.)
 - **New files** that appear in the folder show up in the file switcher after you reload the browser page.
 - **Edit copies:** if you run the MCP server with `--out <folder>`, the edits are saved in that folder, so point the viewer at it to see them.
 
@@ -286,9 +286,9 @@ figtional serve ./designs/App.fig     # one file
 figtional serve --port 4000 ./designs/
 ```
 
-- **Top bar:** file switcher, page selector, zoom, the **Prototype** toggle (connection arrows), **Present** (click through prototype flows; a basic version of Figma's prototype player) and **Show UI** (uncheck it to hide the side panels and see only the canvas).
+- **Top bar:** file switcher, page selector, zoom with **Fit all**, the **Prototype** toggle (connection arrows), **Present** (click through prototype flows; a basic version of Figma's prototype player) and **Show UI** (uncheck it to hide the side panels and see only the canvas).
 - **Left:** the layer tree. **Right:** the inspect panel (position, auto layout, fills, text, components, variables, prototype) and a **File** tab with variables per mode and styles.
-- **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll to zoom. Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 zooms to fit, Shift+2 zooms to the selection.
+- **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll to zoom. Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 (or **Fit all**) zooms to fit everything, Shift+2 zooms to the selection.
 - **Links:** `?file=<key>&page=<id>&node-id=1-4`, plus `&proto=1`, `&present=1` or `&ui=0` (side panels hidden).
 - **Read-only, local.** It only listens on `127.0.0.1`. It can run at the same time as the MCP server, and reloads the open file within about 2 seconds when it changes on disk (see [step 5](#5-watch-the-files-in-the-viewer)).
 - **Without arguments** it serves every `.fig` below the current folder. To avoid long scans it refuses drive roots, your home folder and system folders, and stops after 2,000 folders.
