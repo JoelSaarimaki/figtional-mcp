@@ -33,11 +33,32 @@ export function overrideId(n: NodeChange): GUID {
 }
 
 /**
+ * The value of a component property assignment (`componentPropAssignments[i]`), in the older
+ * `value` form (`{ textValue }`, `{ boolValue }`, `{ guidValue }`), plus `{ slotContentId }` for
+ * slots. Newer files can leave `value` empty (`{}`) and keep the value only in `varValue`
+ * (verified: BOOLEAN and SLOT_CONTENT_ID in a 2026 export, fig-kiwi v110). A `varValue` that is
+ * a variable alias is not resolved here.
+ */
+export function assignmentValue(a: any): any {
+  const v = a?.value;
+  if (v && Object.keys(v).length) return v;
+  const vv = a?.varValue?.value;
+  if (!vv) return v;
+  if (vv.boolValue !== undefined) return { boolValue: vv.boolValue };
+  if (vv.textDataValue) return { textValue: vv.textDataValue };
+  if (vv.symbolIdValue?.guid) return { guidValue: vv.symbolIdValue.guid };
+  if (vv.slotContentIdValue?.guid) return { slotContentId: vv.slotContentIdValue.guid };
+  return v;
+}
+
+/**
  * A node as seen through the Plugin API: either a real node from the file, or a node inside an
  * instance (id "I<instance>;<source>", data = component node + overrides + derived values).
  */
 export class SceneNode {
   private childCache: SceneNode[] | undefined;
+  /** True for slot content shown inside an instance's slot (not where it is stored). */
+  inSlot = false;
 
   constructor(
     readonly doc: FigDocument,
@@ -297,6 +318,12 @@ export class FigDocument {
 
   /** Builds the children of a scene node (real children, or expanded instance content). */
   buildChildren(node: SceneNode): SceneNode[] {
+    // A slot inside an instance shows the content assigned to it instead of the component's own.
+    const slot = this.slotContent.get(node.data);
+    if (slot) {
+      const id = guidToString(slot);
+      if (this.nodes.has(id)) return this.rawChildren(id).map((c) => this.scene(c, node));
+    }
     if (node.figType === 'INSTANCE') return this.expandInstance(node);
     if (node.instanceContext) return this.expandInstanceDescendant(node);
     return this.rawChildren(node.id).map((c) => this.scene(c, node));
@@ -304,6 +331,14 @@ export class FigDocument {
 
   private scene(n: NodeChange, parent: SceneNode): SceneNode {
     const id = guidToString(n.guid);
+    // Slot content is stored on the internal page and also shown inside the slot that uses it.
+    // The copy inside the slot gets its own SceneNodes, kept out of the cache, so lookups by id
+    // keep finding the stored node with its own parent (and positions stay right in both places).
+    if (parent.inSlot || this.slotContent.has(parent.data)) {
+      const s = new SceneNode(this, id, n, parent);
+      s.inSlot = true;
+      return s;
+    }
     let s = this.sceneCache.get(id);
     if (!s) {
       s = new SceneNode(this, id, n, parent);
@@ -311,6 +346,9 @@ export class FigDocument {
     }
     return s;
   }
+
+  /** Node data of a slot frame inside an instance → the slot content node assigned to it. */
+  private slotContent = new WeakMap<NodeChange, GUID>();
 
   /** Component id an instance shows, after any instance swap override on itself. */
   effectiveSymbolId(data: NodeChange): GUID | undefined {
@@ -352,9 +390,10 @@ export class FigDocument {
     }
     for (const a of inst.data.componentPropAssignments ?? []) {
       // Figma's layout for an assigned text lives on the assignment, next to the value.
+      const value = assignmentValue(a);
       props.set(
         guidToString(a.defID),
-        a.legacyDerivedTextData ? { ...a.value, legacyDerivedTextData: a.legacyDerivedTextData } : a.value,
+        a.legacyDerivedTextData ? { ...value, legacyDerivedTextData: a.legacyDerivedTextData } : value,
       );
     }
 
@@ -423,7 +462,9 @@ export class FigDocument {
       const value = this.lookupProp(ctx.props, defId);
       if (value === undefined) continue;
       if (e.variableField === 'VISIBLE' && value.boolValue !== undefined) data.visible = value.boolValue;
-      else if (e.variableField === 'TEXT_DATA' && value.textValue) {
+      else if (e.variableField === 'SLOT_CONTENT_ID' && value.slotContentId) {
+        if (!isNullGuid(value.slotContentId)) this.slotContent.set(data, value.slotContentId);
+      } else if (e.variableField === 'TEXT_DATA' && value.textValue) {
         const before = data.textData;
         data.textData = value.textValue;
         if (value.legacyDerivedTextData) data.derivedTextData = value.legacyDerivedTextData;
@@ -449,6 +490,10 @@ export class FigDocument {
           break;
         case 'OVERRIDDEN_SYMBOL_ID':
           if (value.guidValue && !isNullGuid(value.guidValue)) data.overriddenSymbolID = value.guidValue;
+          break;
+        case 'SLOT_CONTENT_ID':
+          if (value.slotContentId && !isNullGuid(value.slotContentId))
+            this.slotContent.set(data, value.slotContentId);
           break;
       }
     }

@@ -6,6 +6,11 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Fixed
+
+- Component slots: an instance whose slot is filled with other content now shows that content, in screenshots, the viewer and the Plugin API, instead of the component's default content.
+- Component property values that newer Figma files store only in `varValue` (for example a boolean that hides a layer) were ignored, so the layer kept the component's default. They are now applied, and `componentProperties` reports them.
+
 ## [0.3.0]
 
 ### Added
