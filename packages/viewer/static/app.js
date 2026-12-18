@@ -34,6 +34,7 @@ const state = {
   panY: 0,
   selected: null, // /api/node result
   showProto: false,
+  showUi: true,
   proto: null,
 };
 
@@ -50,6 +51,7 @@ function readUrl() {
     node: p.get('node-id'),
     proto: p.get('proto') === '1',
     present: p.get('present') === '1',
+    ui: p.get('ui') !== '0',
   };
 }
 function writeUrl() {
@@ -58,6 +60,7 @@ function writeUrl() {
   if (state.page) p.set('page', state.page.id);
   if (state.selected) p.set('node-id', state.selected.id.replace(/:/g, '-'));
   if (state.showProto) p.set('proto', '1');
+  if (!state.showUi) p.set('ui', '0');
   history.replaceState(null, '', `?${p}`);
 }
 
@@ -77,12 +80,16 @@ async function init() {
     state.showProto = true;
     $('proto-toggle').checked = true;
   }
+  if (!u.ui) {
+    $('ui-toggle').checked = false;
+    setUi(false);
+  }
   await openFile(key, u.page, u.node);
   if (u.present) await openPresent();
   setInterval(checkVersion, 2000);
 }
 
-async function openFile(key, pageId, nodeId) {
+async function openFile(key, pageId, nodeId, { keepView = false } = {}) {
   state.file = key;
   $('file-select').value = key;
   state.info = await api('file', { file: key });
@@ -97,10 +104,11 @@ async function openFile(key, pageId, nodeId) {
   renderFileInfo();
   const page =
     state.info.pages.find((p) => p.id === pageId && !p.divider) ?? state.info.pages.find((p) => !p.divider);
-  await openPage(page.id, nodeId);
+  await openPage(page.id, nodeId, { keepView: keepView && page.id === pageId });
 }
 
-async function openPage(pageId, nodeId) {
+/** Opens a page. With keepView (a reload of the page shown), the zoom and position stay as they are. */
+async function openPage(pageId, nodeId, { keepView = false } = {}) {
   status('Loading page…');
   state.page = await api('page', { file: state.file, page: pageId });
   $('page-select').value = pageId;
@@ -108,7 +116,8 @@ async function openPage(pageId, nodeId) {
   state.proto = null;
   buildWorld();
   await buildLayers();
-  zoomToFit(state.page.items.map((i) => i.bounds));
+  if (keepView) applyTransform();
+  else fitAll();
   if (state.showProto) await loadProto();
   $('present-btn').hidden = !(state.page.flows.length || state.page.items.length);
   status('');
@@ -124,7 +133,7 @@ async function checkVersion() {
     if (version !== state.version) {
       status('File changed on disk, reloading…');
       const sel = state.selected?.id;
-      await openFile(state.file, state.page?.id, sel);
+      await openFile(state.file, state.page?.id, sel, { keepView: true });
     }
   } catch {
     /* file may be mid-write; try again later */
@@ -222,6 +231,11 @@ function zoomToFit(rects, padding = 40) {
   state.panX = (r.width - (x1 - x0) * state.zoom) / 2 - x0 * state.zoom;
   state.panY = (r.height - (y1 - y0) * state.zoom) / 2 - y0 * state.zoom;
   applyTransform();
+}
+
+/** Zooms to show everything on the page. */
+function fitAll() {
+  zoomToFit(state.page.items.map((i) => i.bounds));
 }
 
 function zoomAt(factor, cx, cy) {
@@ -326,8 +340,7 @@ canvas.addEventListener('keydown', (e) => {
   const r = canvas.getBoundingClientRect();
   if (e.key === '+' || e.key === '=') zoomAt(1.25, r.width / 2, r.height / 2);
   else if (e.key === '-') zoomAt(0.8, r.width / 2, r.height / 2);
-  else if (e.key === '!' || (e.shiftKey && e.code === 'Digit1'))
-    zoomToFit(state.page.items.map((i) => i.bounds));
+  else if (e.key === '!' || (e.shiftKey && e.code === 'Digit1')) fitAll();
   else if (e.key === '@' || (e.shiftKey && e.code === 'Digit2')) {
     if (state.selected) zoomToFit([state.selected.bounds], 80);
   } else if (e.key === 'Escape') clearSelection();
@@ -344,7 +357,8 @@ $('zoom-out').onclick = () => {
   const r = canvas.getBoundingClientRect();
   zoomAt(0.8, r.width / 2, r.height / 2);
 };
-$('zoom-label').onclick = () => zoomToFit(state.page.items.map((i) => i.bounds));
+$('zoom-label').onclick = fitAll;
+$('fit-btn').onclick = fitAll;
 $('file-select').onchange = (e) => openFile(e.target.value);
 $('page-select').onchange = (e) => openPage(e.target.value);
 
@@ -713,6 +727,22 @@ function renderFileInfo() {
   ];
   $('fileinfo').replaceChildren(...parts.filter(Boolean));
 }
+
+// ---------------------------------------------------------------- show UI
+/** Shows or hides the layer and inspect panels, keeping the canvas content where it is on screen. */
+function setUi(show) {
+  const before = canvas.getBoundingClientRect();
+  state.showUi = show;
+  $('layout').classList.toggle('no-ui', !show);
+  const after = canvas.getBoundingClientRect();
+  state.panX += before.left - after.left;
+  state.panY += before.top - after.top;
+  applyTransform();
+}
+$('ui-toggle').onchange = (e) => {
+  setUi(e.target.checked);
+  writeUrl();
+};
 
 // ---------------------------------------------------------------- prototype connections
 $('proto-toggle').onchange = async (e) => {

@@ -6,6 +6,20 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.3.4]
+
+### Changed
+
+- Viewer: the top bar's "View only" label is replaced by a **Show UI** checkbox. Unchecked, it hides the layer and inspect panels so the canvas fills the window (also in links: `&ui=0`).
+- Viewer: when the open file changes on disk, the canvas keeps its zoom and position instead of zooming to fit again. A **Fit all** button next to the zoom controls zooms to everything on the page.
+
+### Fixed
+
+- `use_figma`: `clone()` of an instance whose slot is filled gives the copy its own copy of the slot content, as Figma does. Before, the copies shared the original's content, so editing it in one changed them all.
+- `use_figma`: an instance's own resize (and other root overrides) of a component copied from a library is keyed by the component's library id, as Figma stores it. It was keyed by the component's id in the file, which Figma doesn't match.
+- A nested instance that an enclosing instance gives another size lays out its content again, instead of keeping the layout stored for its old size.
+- Text changed from an enclosing instance is drawn with the new text, not with the layout a nested instance stored for its old text.
+
 ## [0.3.3]
 
 ### Fixed
@@ -159,7 +173,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.3...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...development
+[0.3.4]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.0...v0.3.1

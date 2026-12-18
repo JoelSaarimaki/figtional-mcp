@@ -145,6 +145,30 @@ describe('instance roots', () => {
     expect(entry.stackHorizontalPadding).toBe(2);
   });
 
+  it('key the override by the library id of a component copied from a library', async () => {
+    const made = await run(`${TWO} return on.id;`);
+    expect(made.ok, made.text).toBe(true);
+    const id = made.json();
+    // Mark the component as copied from a library: its id in override paths is the library one.
+    const message = reload().message;
+    message.nodeChanges.find((n: any) => guidToString(n.guid) === id).overrideKey = {
+      sessionID: 7000,
+      localID: 1,
+    };
+    writeFileSync(file, syntheticFig({ message }));
+    const r = await run(`
+      const c = await figma.getNodeByIdAsync('${id}');
+      const i = c.createInstance();
+      i.resize(80, 30);
+      return i.id;
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const inst = reload().getNodeById(r.json())!;
+    const [entry] = inst.data.symbolData.symbolOverrides;
+    expect(entry.guidPath.guids.map(guidToString)).toEqual(['7000:1']);
+    expect(entry.size).toEqual({ x: 80, y: 30 });
+  });
+
   it("take the new component's root on swapComponent and instance swap", async () => {
     const r = await run(`${TWO}
       const i = on.createInstance();

@@ -79,3 +79,82 @@ describe('derived data of nested instances', () => {
     expect(vec.relativeTransform.m12).toBeCloseTo(0.7);
   });
 });
+
+describe('nested instances changed by an enclosing instance', () => {
+  it('places the content of a resized nested instance again', () => {
+    const doc = nestedDoc();
+    doc.nodes.get('2:2')!.horizontalConstraint = 'SCALE';
+    doc.nodes.get('2:2')!.verticalConstraint = 'SCALE';
+    // The Row instance makes the icon 24×24; Figma stored no layout for the icon's content.
+    doc.nodes.get('6:1')!.derivedSymbolData = [{ guidPath: { guids: [g(5, 2)] }, size: { x: 24, y: 24 } }];
+    doc.reindex();
+    const vec = doc.getNodeById('I6:1;5:2;2:2')!;
+    expect(vec.width).toBeCloseTo(24);
+    expect(vec.height).toBeCloseTo(886 * 0.024);
+  });
+
+  it("drops a nested instance's text layout when the enclosing instance changes the text", () => {
+    const doc = FigDocument.fromArchive(FigArchive.fromBytes(syntheticFig()));
+    const layout = { glyphs: [], baselines: [] };
+    doc.message.nodeChanges.push(
+      {
+        guid: g(2, 1),
+        phase: 'CREATED',
+        type: 'SYMBOL',
+        name: 'Label',
+        parentIndex: parent(0, 2, '!'),
+        size: { x: 40, y: 20 },
+        transform: at(0, 0),
+      },
+      {
+        guid: g(2, 2),
+        phase: 'CREATED',
+        type: 'TEXT',
+        name: 'value',
+        parentIndex: parent(2, 1, '!'),
+        size: { x: 40, y: 20 },
+        transform: at(0, 0),
+        textData: { characters: '50.0' },
+      },
+      {
+        guid: g(5, 1),
+        phase: 'CREATED',
+        type: 'SYMBOL',
+        name: 'Bar',
+        parentIndex: parent(0, 1, '$'),
+        size: { x: 40, y: 20 },
+        transform: at(600, 0),
+      },
+      {
+        guid: g(5, 2),
+        phase: 'CREATED',
+        type: 'INSTANCE',
+        name: 'Label',
+        parentIndex: parent(5, 1, '!'),
+        size: { x: 40, y: 20 },
+        transform: at(0, 0),
+        symbolData: { symbolID: g(2, 1), symbolOverrides: [] },
+        derivedSymbolData: [{ guidPath: { guids: [g(2, 2)] }, derivedTextData: layout }],
+      },
+      {
+        guid: g(6, 1),
+        phase: 'CREATED',
+        type: 'INSTANCE',
+        name: 'Bar',
+        parentIndex: parent(0, 1, '%'),
+        size: { x: 40, y: 20 },
+        transform: at(800, 0),
+        symbolData: {
+          symbolID: g(5, 1),
+          symbolOverrides: [{ guidPath: { guids: [g(5, 2), g(2, 2)] }, textData: { characters: '62' } }],
+        },
+      },
+    );
+    doc.reindex();
+    const text = doc.getNodeById('I6:1;5:2;2:2')!;
+    expect(text.data.textData.characters).toBe('62');
+    expect(text.data.derivedTextData).toBeUndefined();
+    // Without the override the nested instance's own layout still holds.
+    expect(doc.getNodeById('I5:2;2:2')!.data.derivedTextData).toBe(layout);
+  });
+});

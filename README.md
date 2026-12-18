@@ -12,7 +12,7 @@ It also includes a read-only **web viewer** that shows `.fig` files the way Figm
 
 ![The Figtional viewer showing the "Responsive example" file: layer tree on the left, four mobile and tablet screens on the canvas with one card selected, and the inspect panel with its auto layout, fill and prototype settings on the right](docs/images/viewer.png)
 
-> **Status:** version 0.3.2, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
+> **Status:** version 0.3.4, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
 
 ## Contents
 
@@ -104,7 +104,7 @@ Figtional is an MCP server that talks over **stdio**: the AI client starts it as
 
 `figtional setup --print <folder>` prints the exact command and JSON for your computer without changing anything. The examples below use these placeholders; replace them with your own paths:
 
-- `/path/to/figtional-mcp/packages/cli/dist/bin.js` is the script (see above), e.g. `C:/Users/me/Documents/figtional-0.3.3/lib/figtional.mjs`.
+- `/path/to/figtional-mcp/packages/cli/dist/bin.js` is the script (see above), e.g. `C:/Users/me/Documents/figtional-0.3.4/lib/figtional.mjs`.
 - `/path/to/designs` is the folder with your `.fig` files.
 
 > **Keep the real Figma MCP server switched off** while you practise with Figtional, so the agent can't reach your Figma account through it. Both servers use the same tool names, so with both connected the agent could pick either.
@@ -197,7 +197,7 @@ This opens <http://127.0.0.1:3846> in your browser. Keep the terminal open while
 
 **The viewer and the agent run side by side.** The MCP server (started by your AI app, or the Claude Desktop extension) and the viewer are separate programs that read the same files, so you can start them in any order and keep both running. Only the MCP server changes files; the viewer never does.
 
-- **Automatic updates.** Every 2 seconds the viewer checks whether the open file changed on disk. When the agent saves an edit, the viewer reloads the file and keeps the page and selection you were looking at. (It pauses while the browser tab is hidden and catches up when you return.)
+- **Automatic updates.** Every 2 seconds the viewer checks whether the open file changed on disk. When the agent saves an edit, the viewer reloads the file and keeps the page, selection, zoom and position you were looking at; **Fit all** in the top bar zooms out to everything on the page. (It pauses while the browser tab is hidden and catches up when you return.)
 - **New files** that appear in the folder show up in the file switcher after you reload the browser page.
 - **Edit copies:** if you run the MCP server with `--out <folder>`, the edits are saved in that folder, so point the viewer at it to see them.
 
@@ -286,10 +286,10 @@ figtional serve ./designs/App.fig     # one file
 figtional serve --port 4000 ./designs/
 ```
 
-- **Top bar:** file switcher, page selector, zoom, the **Prototype** toggle (connection arrows) and **Present** (click through prototype flows; a basic version of Figma's prototype player).
+- **Top bar:** file switcher, page selector, zoom with **Fit all**, the **Prototype** toggle (connection arrows), **Present** (click through prototype flows; a basic version of Figma's prototype player) and **Show UI** (uncheck it to hide the side panels and see only the canvas).
 - **Left:** the layer tree. **Right:** the inspect panel (position, auto layout, fills, text, components, variables, prototype) and a **File** tab with variables per mode and styles.
-- **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll to zoom. Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 zooms to fit, Shift+2 zooms to the selection.
-- **Links:** `?file=<key>&page=<id>&node-id=1-4`, plus `&proto=1` or `&present=1`.
+- **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll to zoom. Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 (or **Fit all**) zooms to fit everything, Shift+2 zooms to the selection.
+- **Links:** `?file=<key>&page=<id>&node-id=1-4`, plus `&proto=1`, `&present=1` or `&ui=0` (side panels hidden).
 - **Read-only, local.** It only listens on `127.0.0.1`. It can run at the same time as the MCP server, and reloads the open file within about 2 seconds when it changes on disk (see [step 5](#5-watch-the-files-in-the-viewer)).
 - **Without arguments** it serves every `.fig` below the current folder. To avoid long scans it refuses drive roots, your home folder and system folders, and stops after 2,000 folders.
 
@@ -309,7 +309,7 @@ figtional help <command>          # help for one command (or: figtional <command
 - **Not a sandbox.** The `use_figma` runtime (Node's `vm`) keeps scripts away from `require`, files and the network by convention, but it is not a security boundary. The access boundary is the file scope you start Figtional with.
 - **Rendering.** Screenshots and the viewer are visually faithful but not pixel-identical to Figma. Background blur isn't drawn, angular/diamond gradients are approximated, and `cornerRadius` on vector paths rounds only corners between straight segments.
 - **Layers inside instances** can be resized and restyled, but not moved or rotated (`x`, `y`, `rotation` throw `NotSupportedInFigtional`). Figma keeps their positions as derived layout, not as overrides, and Figtional computes those positions from constraints and auto layout.
-- **Component slots** are drawn with the content an instance puts in them (screenshots, viewer, `get_design_context`), but the Plugin API doesn't model them yet: a slot is a `FRAME`, not a `SLOT` node, `componentPropertyDefinitions` and `componentProperties` leave `SLOT` properties out, and slot properties can't be created or changed.
+- **Component slots** are drawn with the content an instance puts in them (screenshots, viewer, `get_design_context`), but the Plugin API doesn't model them yet: a slot is a `FRAME`, not a `SLOT` node, `componentPropertyDefinitions` and `componentProperties` leave `SLOT` properties out, and slot properties can't be created or changed. `clone()` gives the copy its own copy of the slot content, as Figma does.
 - **Fonts.** Text that hasn't been edited is drawn exactly as Figma laid it out. Edited or new text uses **fonts installed on your machine**. If a font is missing, Figtional falls back to a basic font for measuring and display, but the file keeps the original font, so Figma shows it correctly after import. Because the fallback has different widths, sizes of edited text (and auto layout around it) can differ by a few pixels in Figma; `use_figma` and the screenshot tools add a "Figtional limitation" note whenever this happened.
 - **Present mode is basic.** It follows clicks, overlays and back/close, but lacks Smart Animate, most transitions, other triggers and Figma's hotspot hints.
 - **What a `.fig` export leaves out.** "Save local copy" saves the file's design content, not its life in Figma's cloud. Not in the export, so Figtional can't show or edit them:

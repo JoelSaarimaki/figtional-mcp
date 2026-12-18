@@ -103,16 +103,18 @@ select:focus {
 .zoom #zoom-label {
   min-width: 52px;
 }
-.readonly {
-  color: #b3b3b3;
-  padding: 0 6px;
-  border-left: 1px solid #444;
-}
 
 .layout {
   display: grid;
   grid-template-columns: 240px 1fr 272px;
   height: calc(100% - 40px);
+}
+/* "Show UI" unchecked: only the canvas. */
+.layout.no-ui {
+  grid-template-columns: 1fr;
+}
+.layout.no-ui .panel {
+  display: none;
 }
 .panel {
   background: var(--panel);

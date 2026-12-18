@@ -60,6 +60,8 @@ export class SceneNode {
   private childCache: SceneNode[] | undefined;
   /** True for slot content shown inside an instance's slot (not where it is stored). */
   inSlot = false;
+  /** True for a nested instance whose enclosing instance gives it another size than its source. */
+  nestedResized = false;
 
   constructor(
     readonly doc: FigDocument,
@@ -380,7 +382,10 @@ export class FigDocument {
     };
     // Innermost first: the instance's own overrides…
     for (const o of inst.data.symbolData?.symbolOverrides ?? []) add(pathKey(o.guidPath?.guids ?? []), o);
-    for (const d of inst.data.derivedSymbolData ?? []) derived.set(pathKey(d.guidPath?.guids ?? []), d);
+    // A nested instance resized by its enclosing instance: its own layout results are for its old
+    // size, so its content is placed again (below), except where the enclosing instance stored it.
+    if (!inst.nestedResized)
+      for (const d of inst.data.derivedSymbolData ?? []) derived.set(pathKey(d.guidPath?.guids ?? []), d);
     // …then overrides from enclosing instances that reach into this one (they win).
     let props = new Map<string, any>();
     if (outer) {
@@ -397,6 +402,18 @@ export class FigDocument {
         const key = k.slice(prefix.length);
         const own = derived.get(key);
         derived.set(key, own ? { ...own, ...d } : d);
+      }
+      // Text overridden from an enclosing instance: this instance's own text layout is for the old
+      // text, so it is dropped unless the enclosing instance stored the layout for the new one.
+      for (const [k, list] of outer.overrides) {
+        if (!k.startsWith(prefix) || !list.some((o) => o.textData)) continue;
+        const key = k.slice(prefix.length);
+        if (outer.derived.get(k)?.derivedTextData) continue;
+        const entry = derived.get(key);
+        if (entry?.derivedTextData) {
+          const { derivedTextData: _stale, ...rest } = entry;
+          derived.set(key, rest);
+        }
       }
       props = new Map(outer.props); // outer assignments stay visible for nested refs
     }
@@ -484,7 +501,15 @@ export class FigDocument {
       }
     }
     const id = `${ctx.idPrefix};${guidToString(overrideId(src))}`;
-    return new SceneNode(this, id, data, parent, { ...ctx, path: ctx.path });
+    const s = new SceneNode(this, id, data, parent, { ...ctx, path: ctx.path });
+    if (
+      data.type === 'INSTANCE' &&
+      src.size &&
+      data.size &&
+      (Math.abs(src.size.x - data.size.x) > 1e-3 || Math.abs(src.size.y - data.size.y) > 1e-3)
+    )
+      s.nestedResized = true;
+    return s;
   }
 
   private applyComponentProps(data: NodeChange, ctx: InstanceContext): void {
