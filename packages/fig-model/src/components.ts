@@ -12,7 +12,7 @@
  * - Instance values: `componentPropAssignments` [{ defID, value, varValue }].
  */
 import { type GUID, type NodeChange, guidToString, isNullGuid } from '@figtional/fig-format';
-import type { FigDocument, SceneNode } from './document.js';
+import { type FigDocument, type SceneNode, assignmentValue } from './document.js';
 import type { EditSession } from './edit.js';
 import { keyBetween } from './fractional-index.js';
 import { INSTANCE_FIELDS } from './instance-fields.js';
@@ -516,7 +516,7 @@ export class ComponentOps {
     if (!main) return out;
     const owner = definitionOwner(this.doc, main.data);
     const assigned = new Map<string, any>(
-      (inst.data.componentPropAssignments ?? []).map((a: any) => [guidToString(a.defID), a.value]),
+      (inst.data.componentPropAssignments ?? []).map((a: any) => [guidToString(a.defID), assignmentValue(a)]),
     );
     const stubToDef = new Map<string, string>(
       (main.data.componentPropDefs ?? [])

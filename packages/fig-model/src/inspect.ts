@@ -3,7 +3,7 @@
  * panel and by design-context generation.
  */
 import { type NodeChange, guidToString, isNullGuid } from '@figtional/fig-format';
-import type { FigDocument, SceneNode } from './document.js';
+import { type FigDocument, type SceneNode, assignmentValue } from './document.js';
 import { rotationDegrees } from './matrix.js';
 import { stackProps } from './layout.js';
 import { colorToHex, fontWeight, formatValue, resolveVariable, styleInfo } from './values.js';
@@ -257,7 +257,7 @@ function instanceProperties(doc: FigDocument, n: SceneNode): Record<string, unkn
   }
   for (const a of n.data.componentPropAssignments ?? []) {
     const name = names.get(guidToString(a.defID)) ?? guidToString(a.defID);
-    const v = a.value ?? {};
+    const v = assignmentValue(a) ?? {};
     out[name] =
       v.textValue?.characters ?? v.boolValue ?? (v.guidValue ? guidToString(v.guidValue) : undefined);
   }
