@@ -132,7 +132,7 @@ Sizes: Playground 33 nodes / 151 blobs; TTRPG stuff 4,378 / 1,043; Futurice.com 
 - `effects` (shadows, blurs; §5).
 - `fillGeometry` / `strokeGeometry`: precomputed outlines (`commandsBlob`, §3). Derived data: Figma recomputes them for new and resized shapes on import (verified, M8 and new-tools import checks).
 - `vectorData: { vectorNetworkBlob, normalizedSize }` for VECTOR, BRUSH and shapes.
-- Constraints: `horizontalConstraint`, `verticalConstraint`, `proportionsConstrained`.
+- Constraints: `horizontalConstraint`, `verticalConstraint` (enum `ConstraintType`: `MIN`, `CENTER`, `MAX`, `STRETCH`, `SCALE`, `FIXED_MIN`, `FIXED_MAX`, from the schema; a missing field is `MIN`; only `CENTER` occurs in Playground), `proportionsConstrained`. **Figtional's resize** applies them to the child's bounding box, as Figma's resize() does; children of groups and boolean operations scale. `FIXED_MIN`/`FIXED_MAX` are *assumed* to act as `MIN`/`MAX` (not seen).
 - `frameMaskDisabled: false` means the frame **clips its content**.
 - `exportSettings`, `editInfo` (user id + timestamps).
 - **Plugin data** (Futurice): `pluginData: [{ pluginID, value, key }]`. Shared plugin data appears with an empty `pluginID` and the namespace prefixed to the key (`tokens-fill`, `tokens-hash` from the Tokens plugin's `tokens` namespace; *assumed* from that pattern). **Figtional writes** shared data that way and its own plugin data under the plugin id `figma-mcp-use-figma` (Figma MCP's real id isn't known).
@@ -249,7 +249,9 @@ The stored `size` and `transform` already contain the **resolved** layout, so un
 - When an instance switches variant, its values are re-keyed to the new variant's stubs.
 - Text bound to a property is changed by setting the property value on the instance that owns it, because property values take precedence over overrides. Other changes inside instances become `symbolOverrides` entries.
 - Instance roots: an instance's own root value (fills, padding, radius…; `INSTANCE_FIELDS` in `fig-model`) is also recorded as an override at guidPath [component id], as in Figma's files (§8.1: in TTRPG every root value that differs from the component has such an override). A component's root change is copied to instances that don't override that field; a swap copies the new component's root fields. A swapped nested instance is expanded with the new component's root fields unless overridden.
-- After changing instance content, Figtional re-lays it out and writes `derivedSymbolData` entries itself (empty `fillGeometry`/`strokeGeometry` for resized shapes, no `derivedTextData` for changed text).
+- After changing instance content, Figtional re-lays it out and writes `derivedSymbolData` entries itself (empty `fillGeometry`/`strokeGeometry` for resized shapes, no `derivedTextData` for changed text; vectors without a network keep their outlines, scaled).
+- **Resizing a layer inside an instance** writes a `size` override, the form Figma uses (verified: `size` is the most common override field in the references, 5,657 entries; `transform` never appears in `symbolOverrides`, only in `derivedSymbolData`). Positions inside instances are therefore stored as derived data only. An instance resized without derived data for its content (resized by Figtional) has its content placed by constraints when it is expanded; `rescale()` writes the scaled sizes as overrides and the scaled positions and outlines as derived data.
+- Overrides and derived entries on layers inside nested instances use the full path from the outermost instance (`[nested instance, …, target]`).
 
 ## 9. Variables, verified
 
@@ -272,6 +274,7 @@ The stored `size` and `transform` already contain the **resolved** layout, so un
 
 ### 9.2 Bindings (Futurice)
 - **Paint colour:** `paint.colorVar = { value: { alias: <ref> }, dataType: "ALIAS", resolvedDataType: "COLOR" }`. `paint.color` still holds a resolved value (see §9.3 for which).
+- **The alias** is `{ guid }` for a local variable and `{ assetRef: { key, version } }` for a library variable, where `version` is the `VARIABLE` node's own `version` (verified: Local PtoX designs, 5,955 of 5,961 library aliases match it). **The version is required:** Figma fails to open a file ("Something went wrong") with library aliases that have only a `key` (compat log, 0.3.1). The same form is used in `variableConsumptionMap`.
 - **Other fields:** `node.variableConsumptionMap.entries[]: { variableData: { value: { alias }, dataType: "ALIAS", resolvedDataType: "FLOAT" }, variableField: "STACK_PADDING_LEFT" | "STACK_PADDING_TOP" | … }` (1,144 nodes).
 - Component property bindings use `parameterConsumptionMap` with `propRefValue` (§8.2; 2,447 nodes).
 
@@ -347,7 +350,7 @@ Rules that apply to every edit; topic-specific ones are in each section's "Figti
 - **Schema and key order:** re-encode with the file's own schema chunk, unchanged, and keep each object's key order; append new fields at the end (§2).
 - **Unknown data survives:** nodes are edited in place, never rebuilt from a model, so fields and node types Figtional doesn't know are kept.
 - **New nodes** get guids in a fresh session (largest existing `sessionID` + 1) and fractional-index positions among their siblings. Variables, collections and styles go on `Internal Only Canvas` (created if missing).
-- **Derived data:** new nodes have no `fillGeometry`, `strokeGeometry` or `derivedTextData`; resizing removes them (and an instance's `derivedSymbolData`); editing text removes `derivedTextData`. Figma recomputes the geometry and text layout on import (verified, M4, M8 and new-tools import checks), and instance layout after component edits (components import check). Vectors get only `vectorData` (§3).
+- **Derived data:** new nodes have no `fillGeometry`, `strokeGeometry` or `derivedTextData`; resizing removes them (and an instance's `derivedSymbolData`); editing text removes `derivedTextData`. Exceptions: vectors without a vector network keep their outlines, scaled to the new size (there is nothing else to draw them from); `rescale()` scales stored outlines instead of removing them; and an auto-layout instance resized by its parent's layout or constraints keeps its `derivedSymbolData`, which the same layout pass rewrites. Figma recomputes the geometry and text layout on import (verified, M4, M8 and new-tools import checks), and instance layout after component edits (components import check). Vectors get only `vectorData` (§3).
 - **Older and newer forms of the same data:** write the newer form, keep older fields that are already present in sync, and never add or strip them (e.g. the legacy prototype fields, §11.4).
 - **Saving** is atomic (temp file + rename, with a `.bak` copy); new images are added to `images/` (§5).
 

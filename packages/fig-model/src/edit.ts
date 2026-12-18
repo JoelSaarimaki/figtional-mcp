@@ -8,7 +8,14 @@
  * - Existing node objects are edited in place (keeps key order, so untouched fields re-encode identically).
  * - Derived data that edits make stale is removed; Figma recomputes it on import (verified for text).
  */
-import { type GUID, type NodeChange, guidToString } from '@figtional/fig-format';
+import {
+  type GUID,
+  type NodeChange,
+  type PathCommand,
+  decodePathCommands,
+  encodePathCommands,
+  guidToString,
+} from '@figtional/fig-format';
 import {
   type FigDocument,
   type SceneNode,
@@ -20,7 +27,8 @@ import {
 import { IDENTITY, multiply, transformedBounds } from './matrix.js';
 import { keyBetween, spreadKeys } from './fractional-index.js';
 import { applyTextCase, measureText } from './fonts.js';
-import { computeLayout, stackProps } from './layout.js';
+import { computeLayout, placeInBox, stackProps } from './layout.js';
+import { constrainChild, sizeChanged } from './constraints.js';
 
 export class EditSession {
   readonly sessionID: number;
@@ -111,6 +119,40 @@ export class EditSession {
     this.touchStructure(parentId);
   }
 
+  /**
+   * Stored outlines (fillGeometry / strokeGeometry entries) scaled by `sx`, `sy`, written as new
+   * blobs. Exact for a uniform scale; for a stretched stroke only approximate.
+   */
+  scaledGeometry(paths: any[] | undefined, sx: number, sy: number): any[] | undefined {
+    if (!Array.isArray(paths)) return paths;
+    return paths.map((g) => {
+      const blob = g.commandsBlob !== undefined ? this.doc.blobs[g.commandsBlob] : undefined;
+      if (!blob) return g;
+      const cmds = decodePathCommands(blob.bytes).map((c): PathCommand => {
+        switch (c.type) {
+          case 'Z':
+            return c;
+          case 'M':
+          case 'L':
+            return { type: c.type, x: c.x * sx, y: c.y * sy };
+          case 'Q':
+            return { type: 'Q', x1: c.x1 * sx, y1: c.y1 * sy, x: c.x * sx, y: c.y * sy };
+          case 'C':
+            return {
+              type: 'C',
+              x1: c.x1 * sx,
+              y1: c.y1 * sy,
+              x2: c.x2 * sx,
+              y2: c.y2 * sy,
+              x: c.x * sx,
+              y: c.y * sy,
+            };
+        }
+      });
+      return { ...g, commandsBlob: this.addBlob(encodePathCommands(cmds)) };
+    });
+  }
+
   /** Appends a blob (e.g. a vector network) to the message and returns its index. */
   addBlob(bytes: Uint8Array): number {
     const blobs = (this.doc.message.blobs ??= []);
@@ -188,7 +230,7 @@ export class EditSession {
     if (!ctx) throw new Error('not an instance sublayer');
     const root = ctx.root;
     const rootRaw = this.raw(root.id);
-    const path = [...ctx.path, overrideId(node.data)];
+    const path = [...ctx.rootPath, overrideId(node.data)];
     const key = path.map(guidToString).join('/');
     rootRaw.symbolData ??= { symbolID: rootRaw.symbolData?.symbolID, symbolOverrides: [] };
     const list: any[] = (rootRaw.symbolData.symbolOverrides ??= []);
@@ -198,14 +240,88 @@ export class EditSession {
       list.push(o);
     }
     Object.assign(o, fields);
-    // Figma's derived layout for this sublayer is now stale.
+    // Figma's derived layout for this sublayer is now stale, and after a resize so is the layout
+    // of everything inside it (its children then follow their constraints).
+    const stale = new Set([key]);
+    if ('size' in fields) for (const k of this.derivedKeysBelow(node)) stale.add(k);
     if (rootRaw.derivedSymbolData) {
       rootRaw.derivedSymbolData = rootRaw.derivedSymbolData.filter(
-        (d: any) => (d.guidPath?.guids ?? []).map(guidToString).join('/') !== key,
+        (d: any) => !stale.has((d.guidPath?.guids ?? []).map(guidToString).join('/')),
       );
     }
     this.doc.reindex();
     this.markDirty(root.id);
+  }
+
+  /** Keys of the derived entries (on the outermost instance) of every layer inside `node`. */
+  private derivedKeysBelow(node: SceneNode): string[] {
+    const keys: string[] = [];
+    const walk = (s: SceneNode) => {
+      for (const c of s.children) {
+        const ctx = c.instanceContext;
+        if (ctx) keys.push([...ctx.rootPath, overrideId(c.data)].map(guidToString).join('/'));
+        walk(c);
+      }
+    };
+    walk(node);
+    return keys;
+  }
+
+  /**
+   * Stores laid-out geometry for an instance sublayer in the outermost instance's
+   * derivedSymbolData (Figma keeps per-instance layout results there).
+   */
+  setDerived(node: SceneNode, fields: Record<string, unknown>): void {
+    const ctx = node.instanceContext;
+    if (!ctx) throw new Error('not an instance sublayer');
+    const rootRaw = this.raw(ctx.root.id);
+    const path = [...ctx.rootPath, overrideId(node.data)];
+    const key = path.map(guidToString).join('/');
+    const list: any[] = (rootRaw.derivedSymbolData ??= []);
+    let entry = list.find((x) => (x.guidPath?.guids ?? []).map(guidToString).join('/') === key);
+    if (!entry) {
+      entry = { guidPath: { guids: path.map((g) => ({ ...g })) } };
+      list.push(entry);
+    }
+    // An undefined value removes the field (the component's value then shows through).
+    for (const [f, v] of Object.entries(fields)) {
+      if (v === undefined) delete entry[f];
+      else entry[f] = v;
+    }
+    this.doc.invalidateScenes();
+    this.markDirty(ctx.root.id);
+  }
+
+  /**
+   * Moves and resizes the children of `parent` (raw nodes) for its change of size by their
+   * constraints, and so on down the tree, as Figma's resize() does. An instance's content follows
+   * its constraints when the instance is expanded.
+   */
+  constrainChildren(parent: NodeChange, from: { x: number; y: number }, to: { x: number; y: number }): void {
+    if (parent.type === 'INSTANCE' || !sizeChanged(from, to)) return;
+    for (const c of this.doc.rawChildren(guidToString(parent.guid))) {
+      const g = constrainChild(parent, c, from, to);
+      if (!g) continue;
+      c.transform = { ...(c.transform ?? IDENTITY), m02: g.x, m12: g.y };
+      const old = { x: c.size?.x ?? 0, y: c.size?.y ?? 0 };
+      const next = { x: g.w, y: g.h };
+      const id = guidToString(c.guid);
+      if (!sizeChanged(old, next)) {
+        this.markDirty(id);
+        continue;
+      }
+      c.size = next;
+      if (c.type === 'VECTOR' && c.vectorData?.vectorNetworkBlob === undefined) {
+        // Nothing to draw it from but its outlines: stretch them.
+        const sx = old.x ? next.x / old.x : 1;
+        const sy = old.y ? next.y / old.y : 1;
+        c.fillGeometry = this.scaledGeometry(c.fillGeometry, sx, sy);
+        c.strokeGeometry = this.scaledGeometry(c.strokeGeometry, sx, sy);
+      } else this.invalidateResized(c);
+      if (c.type === 'TEXT') this.markText(id);
+      else this.markDirty(id);
+      this.constrainChildren(c, old, next);
+    }
   }
 
   /**
@@ -234,6 +350,9 @@ export class EditSession {
         if (top.figType !== 'CANVAS' && top.figType !== 'DOCUMENT') tops.set(top.id, top);
       }
       let widthChanged = false;
+      // Frames resized by auto layout move their own children by constraints afterwards, so the
+      // boxes computed for those children don't undo it.
+      const resized: { raw: NodeChange; from: { x: number; y: number }; to: { x: number; y: number } }[] = [];
       for (const top of tops.values()) {
         const { boxes } = computeLayout(top, {
           dirty: dirtyScene,
@@ -247,22 +366,32 @@ export class EditSession {
           const raw = this.doc.nodes.get(s.id);
           if (!raw) continue;
           const t = raw.transform;
-          const inFlow = s.parent && stackProps(s.parent.data) && raw.stackPositioning !== 'ABSOLUTE';
-          if (inFlow && t && (Math.abs(t.m02 - b.x) > 1e-3 || Math.abs(t.m12 - b.y) > 1e-3)) {
-            t.m02 = b.x;
-            t.m12 = b.y;
-          }
           const size = raw.size;
-          if (size && (Math.abs(size.x - b.w) > 1e-3 || Math.abs(size.y - b.h) > 1e-3)) {
-            if (raw.type === 'TEXT' && Math.abs(size.x - b.w) > 1e-3) widthChanged = true;
-            size.x = b.w;
-            size.y = b.h;
-            this.invalidateGeometry(raw);
+          // Boxes are bounding boxes: a rotated node's position is its transform's origin.
+          const g = placeInBox(t ?? IDENTITY, size?.x ?? 0, size?.y ?? 0, b);
+          const inFlow = s.parent && stackProps(s.parent.data) && raw.stackPositioning !== 'ABSOLUTE';
+          if (
+            inFlow &&
+            t &&
+            (Math.abs(t.m02 - g.transform.m02) > 1e-3 || Math.abs(t.m12 - g.transform.m12) > 1e-3)
+          ) {
+            t.m02 = g.transform.m02;
+            t.m12 = g.transform.m12;
+          }
+          if (size && (Math.abs(size.x - g.size.x) > 1e-3 || Math.abs(size.y - g.size.y) > 1e-3)) {
+            if (raw.type === 'TEXT' && Math.abs(size.x - g.size.x) > 1e-3) widthChanged = true;
+            resized.push({ raw, from: { x: size.x, y: size.y }, to: { ...g.size } });
+            size.x = g.size.x;
+            size.y = g.size.y;
+            this.invalidateResized(raw);
             if (raw.type === 'TEXT') this.dirtyText.add(s.id);
           }
         }
       }
-      if (!widthChanged) break;
+      this.relayout = false;
+      for (const r of resized) this.constrainChildren(r.raw, r.from, r.to);
+      // Another pass when text changed width or constraints resized an auto-layout instance.
+      if (!widthChanged && !this.relayout) break;
       for (const id of this.dirtyText) {
         const n = this.doc.nodes.get(id);
         if (n?.type === 'TEXT' && n.textAutoResize === 'HEIGHT') this.measure(n);
@@ -402,10 +531,11 @@ export class EditSession {
     const rootRaw = this.doc.nodes.get(ctx.root.id);
     if (!rootRaw || ctx.root.isInstanceSublayer) return;
     const t = s.relativeTransform;
-    const sizeChanged = Math.abs(s.width - b.w) > 1e-3 || Math.abs(s.height - b.h) > 1e-3;
-    const posChanged = Math.abs(t.m02 - b.x) > 1e-3 || Math.abs(t.m12 - b.y) > 1e-3;
+    const g = placeInBox(t, s.width, s.height, b);
+    const sizeChanged = Math.abs(s.width - g.size.x) > 1e-3 || Math.abs(s.height - g.size.y) > 1e-3;
+    const posChanged = Math.abs(t.m02 - g.transform.m02) > 1e-3 || Math.abs(t.m12 - g.transform.m12) > 1e-3;
     if (!sizeChanged && !posChanged) return;
-    const path = [...ctx.path, overrideId(s.data)];
+    const path = [...ctx.rootPath, overrideId(s.data)];
     const key = path.map(guidToString).join('/');
     const list: any[] = (rootRaw.derivedSymbolData ??= []);
     let entry = list.find((x) => (x.guidPath?.guids ?? []).map(guidToString).join('/') === key);
@@ -413,12 +543,20 @@ export class EditSession {
       entry = { guidPath: { guids: path.map((g) => ({ ...g })) } };
       list.push(entry);
     }
-    entry.size = { x: b.w, y: b.h };
-    entry.transform = { ...t, m02: b.x, m12: b.y };
+    entry.size = g.size;
+    entry.transform = g.transform;
     if (sizeChanged && s.figType !== 'TEXT') {
-      // Stored outlines are for the old size; an empty list makes renderers use the shape itself.
-      entry.fillGeometry = [];
-      entry.strokeGeometry = [];
+      if (s.figType === 'VECTOR' && s.data.vectorData?.vectorNetworkBlob === undefined) {
+        // Nothing to draw it from but its outlines: stretch them.
+        const sx = s.width ? g.size.x / s.width : 1;
+        const sy = s.height ? g.size.y / s.height : 1;
+        entry.fillGeometry = this.scaledGeometry(s.data.fillGeometry, sx, sy) ?? [];
+        entry.strokeGeometry = this.scaledGeometry(s.data.strokeGeometry, sx, sy) ?? [];
+      } else {
+        // Stored outlines are for the old size; an empty list makes renderers use the shape itself.
+        entry.fillGeometry = [];
+        entry.strokeGeometry = [];
+      }
     }
   }
 
@@ -452,6 +590,22 @@ export class EditSession {
   }
 
   /** Stored outlines no longer match the node's size. */
+  /** Set when an auto-layout instance was resized outside the layout pass (see commit). */
+  private relayout = false;
+
+  /**
+   * invalidateGeometry for a node resized by layout or constraints. An auto-layout instance keeps
+   * its derived data: layout places its content again (writeDerived), and what it doesn't place,
+   * such as text layout, still holds.
+   */
+  private invalidateResized(n: NodeChange): void {
+    if (n.type === 'INSTANCE' && stackProps(n)) {
+      this.relayout = true;
+      delete n.fillGeometry;
+      delete n.strokeGeometry;
+    } else this.invalidateGeometry(n);
+  }
+
   invalidateGeometry(n: NodeChange): void {
     delete n.fillGeometry;
     delete n.strokeGeometry;

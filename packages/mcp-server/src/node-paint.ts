@@ -117,6 +117,14 @@ export function paintMembers(rt: PluginRuntime) {
       editRaw(this.id, { strokeCap: v });
       session.invalidateGeometry(session.raw(this.id));
     }
+    get strokeJoin(): string {
+      return this._d.strokeJoin ?? 'MITER';
+    }
+    set strokeJoin(v: string) {
+      if (!['MITER', 'BEVEL', 'ROUND'].includes(v)) throw new Error(`Invalid strokeJoin "${v}"`);
+      editRaw(this.id, { strokeJoin: v });
+      session.invalidateGeometry(session.raw(this.id));
+    }
     get cornerSmoothing(): number {
       return this._d.cornerSmoothing ?? 0;
     }

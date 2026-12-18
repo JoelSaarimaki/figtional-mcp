@@ -7,7 +7,7 @@
  * re-laying out every auto-layout frame in the reference files and comparing with the layout
  * Figma stored (layout.test.ts).
  */
-import type { NodeChange } from '@figtional/fig-format';
+import type { Matrix, NodeChange } from '@figtional/fig-format';
 import type { SceneNode } from './document.js';
 import { transformedBounds } from './matrix.js';
 
@@ -137,6 +137,30 @@ export interface LayoutOptions {
   measure?: (n: SceneNode) => Size | undefined;
 }
 
+/**
+ * Transform and size that put a node's bounding box at `box` (layout boxes are bounding boxes).
+ * A rotated node keeps its rotation; a quarter-turned node swaps width and height, and a node at
+ * any other angle keeps its size.
+ */
+export function placeInBox(
+  t: Matrix,
+  w: number,
+  h: number,
+  box: Box,
+): { transform: Matrix; size: { x: number; y: number } } {
+  let sw = w;
+  let sh = h;
+  if (Math.abs(t.m01) < 1e-6 && Math.abs(t.m10) < 1e-6) {
+    sw = box.w;
+    sh = box.h;
+  } else if (Math.abs(t.m00) < 1e-6 && Math.abs(t.m11) < 1e-6) {
+    sw = box.h;
+    sh = box.w;
+  }
+  const b = transformedBounds({ ...t, m02: 0, m12: 0 }, sw, sh);
+  return { transform: { ...t, m02: box.x - b.x, m12: box.y - b.y }, size: { x: sw, y: sh } };
+}
+
 export interface LayoutResult {
   /** Computed boxes (position relative to the parent) for the root and every laid-out descendant. */
   boxes: Map<SceneNode, Box>;
@@ -213,7 +237,7 @@ export function computeLayout(root: SceneNode, opts: LayoutOptions = {}): Layout
     if (!p) {
       for (const c of n.children) {
         const s = measure(c);
-        boxes.set(c, { x: c.relativeTransform.m02, y: c.relativeTransform.m12, ...s });
+        boxes.set(c, { ...boundsAt(c), ...s });
         arrange(c, s);
       }
       return;
@@ -301,15 +325,21 @@ export function computeLayout(root: SceneNode, opts: LayoutOptions = {}): Layout
     for (const c of n.children) {
       if (!c.visible || !isAbsolute(c.data)) continue;
       const s = measure(c);
-      boxes.set(c, { x: c.relativeTransform.m02, y: c.relativeTransform.m12, ...s });
+      boxes.set(c, { ...boundsAt(c), ...s });
       arrange(c, s);
     }
   };
 
   const rootSize = measure(root);
-  boxes.set(root, { x: root.relativeTransform.m02, y: root.relativeTransform.m12, ...rootSize });
+  boxes.set(root, { ...boundsAt(root), ...rootSize });
   arrange(root, rootSize);
   return { boxes };
+}
+
+/** Top-left corner of a node's bounding box in its parent (its position unless rotated). */
+function boundsAt(n: SceneNode): { x: number; y: number } {
+  const b = transformedBounds(n.relativeTransform, n.width, n.height);
+  return { x: b.x, y: b.y };
 }
 
 /** Greedy line breaking for wrapping auto layout: returns item indices per line. */

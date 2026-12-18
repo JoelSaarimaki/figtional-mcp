@@ -129,10 +129,10 @@ export function outlineOf(doc: FigDocument, n: NodeChange): Outline[] {
     const sy = ns?.y ? h / ns.y : 1;
     if (net.regions.length)
       return net.regions.map((r) => ({
-        paths: parsePathData(networkToPathData({ ...net, regions: [r] }, sx, sy, true)),
+        paths: parsePathData(networkToPathData({ ...net, regions: [r] }, sx, sy, true, n.cornerRadius ?? 0)),
         rule: r.windingRule,
       }));
-    const d = networkToPathData(net, sx, sy);
+    const d = networkToPathData(net, sx, sy, false, n.cornerRadius ?? 0);
     return d ? [{ paths: parsePathData(d), rule: 'NONZERO' }] : [];
   }
   if (n.type === 'BOOLEAN_OPERATION') {
