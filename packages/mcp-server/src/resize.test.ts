@@ -273,3 +273,26 @@ describe('strokes', () => {
     expect(svg).toMatch(/L90 0A10 10 0 0 1 100 10L100 100/);
   });
 });
+
+describe("'prop' in node", () => {
+  it('is false for members the node type does not have, as in Figma', async () => {
+    const r = await run(`
+      await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+      const v = figma.createVector(); const t = figma.createText(); const f = figma.createFrame();
+      const c = figma.createComponent();
+      return {
+        vector: ['children' in v, 'layoutMode' in v, 'appendChild' in v, 'fills' in v, 'vectorPaths' in v],
+        text: ['characters' in t, 'layoutMode' in t, 'setRangeFontSize' in t, 'createInstance' in t],
+        frame: ['children' in f, 'layoutMode' in f, 'characters' in f, 'findAll' in f, 'setProperties' in f],
+        component: ['createInstance' in c, 'mainComponent' in c],
+      };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    expect(r.json()).toEqual({
+      vector: [false, false, false, true, true],
+      text: [true, false, true, false],
+      frame: [true, true, false, true, false],
+      component: [true, false],
+    });
+  });
+});

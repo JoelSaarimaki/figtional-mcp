@@ -1,7 +1,7 @@
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FigArchive, guidToString } from '@figtional/fig-format';
+import { FigArchive, encodeCanvas, guidToString, saveFigArchive } from '@figtional/fig-format';
 import { FigDocument } from '@figtional/fig-model';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { syntheticFig } from '../../../test/synthetic.js';
@@ -150,5 +150,37 @@ describe('text styles', () => {
     expect(o.count).toBe(8);
     expect(typeof o.first.name).toBe('string');
     expect(typeof o.usedStyle).toBe('string');
+  });
+});
+
+describe('style-only overrides', () => {
+  it("draw a layer inside an instance with the style's paint when the override has no values", async () => {
+    const r = await run(`
+      const style = figma.createPaintStyle(); style.name = 'Running';
+      style.paints = [{ type: 'SOLID', color: { r: 0.4, g: 0.5, b: 0.6 } }];
+      const c = figma.createComponent();
+      const rect = figma.createRectangle(); rect.fills = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; c.appendChild(rect);
+      const inst = c.createInstance(); inst.y = 200;
+      return { inst: inst.id, style: style.id, sub: inst.children[0].id };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const ids = r.json();
+    const r2 = await run(`
+      const sub = await figma.getNodeByIdAsync('${ids.sub}');
+      await sub.setFillStyleIdAsync('${ids.style}');
+      return sub.fills[0].color;
+    `);
+    expect(r2.ok, r2.text).toBe(true);
+    // Figma's files often keep only the style reference in the override (no fillPaints).
+    const a = FigArchive.open(file);
+    const c = a.decodeCanvas();
+    const inst = (c.message.nodeChanges as any[]).find((n) => guidToString(n.guid) === ids.inst);
+    const o = inst.symbolData.symbolOverrides.find((x: any) => x.styleIdForFill);
+    delete o.fillPaints;
+    for (const d of inst.derivedSymbolData ?? []) delete d.fillPaints;
+    saveFigArchive(a, file, { canvas: encodeCanvas(c) });
+    const doc = FigDocument.fromArchive(FigArchive.open(file));
+    const color = doc.getNodeById(ids.inst)!.children[0]!.data.fillPaints[0].color;
+    expect([color.r, color.g, color.b].map((x: number) => Math.round(x * 10) / 10)).toEqual([0.4, 0.5, 0.6]);
   });
 });

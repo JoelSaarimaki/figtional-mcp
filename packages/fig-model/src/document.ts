@@ -441,6 +441,7 @@ export class FigDocument {
     const data: NodeChange = { ...src };
     for (const o of ctx.overrides.get(key) ?? []) {
       for (const [f, v] of Object.entries(o)) if (!OVERRIDE_FIELDS_SKIP.has(f)) data[f] = v;
+      this.applyStyleOverrides(data, o);
       // Property assignments targeted at a nested instance become that instance's own.
       if (o.componentPropAssignments) {
         data.componentPropAssignments = [
@@ -549,6 +550,20 @@ export class FigDocument {
     return this.propDefParentCache;
   }
 
+  /**
+   * An override that sets a style without its values (`styleIdForFill` without `fillPaints`, and
+   * so on) gives the layer the style's values: Figma draws the style (verified: Local PtoX designs,
+   * 234 fill-style-only and 6 stroke-style-only overrides; a valve drawn in the "Running" style's
+   * colour in Figma's export).
+   */
+  private applyStyleOverrides(data: NodeChange, o: Record<string, any>): void {
+    for (const [ref, field, from] of STYLE_VALUE_FIELDS) {
+      if (!o[ref] || field in o) continue;
+      const style = this.resolveStyleRef(o[ref]);
+      if (style?.[from] !== undefined) data[field] = structuredClone(style[from]);
+    }
+  }
+
   /** A style, variable or component by its library key (`assetRef.key`). */
   getByKey(key: string): NodeChange | undefined {
     return this.byKey.get(key);
@@ -599,6 +614,13 @@ export function isGroupData(n: NodeChange): boolean {
     (!n.stackMode || n.stackMode === 'NONE')
   );
 }
+
+/** Style reference field, the node field it sets, and the style node's field holding the value. */
+const STYLE_VALUE_FIELDS: [string, string, string][] = [
+  ['styleIdForFill', 'fillPaints', 'fillPaints'],
+  ['styleIdForStrokeFill', 'strokePaints', 'fillPaints'],
+  ['styleIdForEffect', 'effects', 'effects'],
+];
 
 interface ParentResize {
   parent: NodeChange;

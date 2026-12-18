@@ -112,6 +112,11 @@ const SUBLAYER_OVERRIDES = [
   'rectangleBottomLeftCornerRadius',
   'rectangleBottomRightCornerRadius',
   'effects',
+  // Style references (Figma writes them in overrides, with or without the values).
+  'styleIdForFill',
+  'styleIdForStrokeFill',
+  'styleIdForEffect',
+  'styleIdForText',
 ];
 
 /** Plugin id under which use_figma's own plugin data is stored (Figma MCP's id isn't known). */
@@ -310,6 +315,31 @@ export function createFigmaApi(ctx: ApiContext) {
     if (constraints) session.constrainChildren(raw, from, to);
   }
 
+  /**
+   * `'prop' in node` is true only for members the node's type has, as in Figma (scripts guard with
+   * `'layoutMode' in node`). Getters that throw "no such property" for this type don't count.
+   */
+  function hasMember(target: any, p: string | symbol): boolean {
+    if (!(p in target)) return false;
+    if (typeof p !== 'string' || Object.prototype.hasOwnProperty.call(target, p)) return true;
+    const types =
+      METHOD_TYPES[p] ??
+      (/^(set|get)Range[A-Z]/.test(p) && typeof target[p] === 'function' ? ['TEXT'] : undefined);
+    if (types) return types.includes(target.type);
+    for (let o = Object.getPrototypeOf(target); o; o = Object.getPrototypeOf(o)) {
+      const d = Object.getOwnPropertyDescriptor(o, p);
+      if (!d) continue;
+      if (!d.get) return true;
+      try {
+        d.get.call(target);
+        return true;
+      } catch (e) {
+        return !(e instanceof TypeError && /no such property/.test(e.message));
+      }
+    }
+    return true;
+  }
+
   const wrap = (s: SceneNode | undefined): any => {
     if (!s) return null;
     let w = wrappers.get(s.id);
@@ -321,6 +351,7 @@ export function createFigmaApi(ctx: ApiContext) {
             ? new DocumentNode(s.id)
             : new Node(s.id);
       Object.preventExtensions(w);
+      w = new Proxy(w, { has: hasMember });
       wrappers.set(s.id, w);
     }
     return w;
@@ -411,6 +442,37 @@ export function createFigmaApi(ctx: ApiContext) {
     'BOOLEAN_OPERATION',
   ];
   const FRAMELIKE = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'];
+
+  /** Node types that have each type-specific method (Figma's mixins). */
+  const CHILDREN = [...CONTAINER, 'PAGE', 'DOCUMENT'];
+  const METHOD_TYPES: Record<string, string[]> = {
+    createInstance: ['COMPONENT'],
+    ...Object.fromEntries(
+      ['resetOverrides', 'detachInstance', 'swapComponent', 'setProperties', 'getMainComponentAsync'].map(
+        (m) => [m, ['INSTANCE']],
+      ),
+    ),
+    ...Object.fromEntries(
+      ['insertCharacters', 'deleteCharacters', 'getStyledTextSegments', 'setTextStyleIdAsync'].map((m) => [
+        m,
+        ['TEXT'],
+      ]),
+    ),
+    setGridStyleIdAsync: FRAMELIKE,
+    setExplicitVariableModeForCollection: [...FRAMELIKE, 'SECTION'],
+    clearExplicitVariableModeForCollection: [...FRAMELIKE, 'SECTION'],
+    ...Object.fromEntries(
+      [
+        'appendChild',
+        'insertChild',
+        'findAll',
+        'findOne',
+        'findChildren',
+        'findChild',
+        'findAllWithCriteria',
+      ].map((m) => [m, CHILDREN]),
+    ),
+  };
 
   class BaseNode {
     constructor(readonly id: string) {}
