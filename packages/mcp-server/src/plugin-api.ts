@@ -368,7 +368,7 @@ export function createFigmaApi(ctx: ApiContext) {
       if (bad.length) {
         throw new FigtionalUnsupported(
           `changing ${bad.join(', ')} on a layer inside an instance`,
-          'Supported overrides: characters, visible, fills, strokes, opacity, name, text styles, size (resize, rescale), stroke weights, corner radii, effects, auto-layout sizing, spacing and padding. Detach the instance or edit the main component instead.',
+          'Supported overrides: characters, visible, fills, strokes, opacity, name, text, fill, stroke and effect styles, size (resize, rescale), stroke weights, corner radii, effects, auto-layout sizing, spacing and padding. Detach the instance or edit the main component instead.',
         );
       }
       session.setOverride(s, fields);
