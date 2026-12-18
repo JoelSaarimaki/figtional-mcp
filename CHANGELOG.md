@@ -8,6 +8,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
+- Swapping a nested instance (instance-swap property or variant) gave it the new component's size even when the layer had been resized, so icons drawn at 1000×1000 and used at 24×24 grew to full size and disappeared from view. A resized layer now keeps its size, as in Figma; `swapComponent` and variant switches on resized instances do the same.
+- `use_figma`: `setProperties` with the variant an instance already has threw away the instance's stored layout as if it had switched variant.
 - Layers inside instances whose override sets only a fill, stroke or effect style (no values, as Figma often stores it) were drawn with the component's own colour instead of the style's. For example, valves drawn black instead of in their "Running" colour.
 - `use_figma`: `'prop' in node` was true for every Plugin API member, so guards such as `'children' in node` passed and the property then threw. It is now false for members the node's type doesn't have, as in Figma.
 - `use_figma`: `setFillStyleIdAsync` and the other style setters failed on layers inside instances ("node … does not exist"). The style reference is now stored as an override, as in Figma's files.

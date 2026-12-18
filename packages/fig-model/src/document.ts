@@ -471,6 +471,11 @@ export class FigDocument {
         const overridden = new Set<string>();
         for (const o of ctx.overrides.get(key) ?? []) for (const f of Object.keys(o)) overridden.add(f);
         for (const f of Object.keys(d ?? {})) overridden.add(f);
+        // A layer resized in its component keeps that size; otherwise it takes the new one's
+        // (verified: TTRPG, 291 unresized swaps take the new size; Local PtoX designs, 1000×1000
+        // icons swapped into resized 24×24 and 18×18 layers keep the layer's size).
+        if (swapResizeKept(src, this.nodes.get(guidToString(src.symbolData?.symbolID ?? swapped))))
+          overridden.add('size');
         for (const f of INSTANCE_FIELDS) {
           if (overridden.has(f)) continue;
           if (symbol[f] !== undefined) data[f] = symbol[f];
@@ -613,6 +618,13 @@ export function isGroupData(n: NodeChange): boolean {
     !n.strokePaints?.length &&
     (!n.stackMode || n.stackMode === 'NONE')
   );
+}
+
+/** True when an instance layer was resized away from its own component's size. */
+export function swapResizeKept(layer: NodeChange, original: NodeChange | undefined): boolean {
+  const a = layer.size;
+  const b = original?.size;
+  return !!a && !!b && (Math.abs(a.x - b.x) > 0.01 || Math.abs(a.y - b.y) > 0.01);
 }
 
 /** Style reference field, the node field it sets, and the style node's field holding the value. */
