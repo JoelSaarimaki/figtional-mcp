@@ -472,8 +472,8 @@ export class FigDocument {
         for (const o of ctx.overrides.get(key) ?? []) for (const f of Object.keys(o)) overridden.add(f);
         for (const f of Object.keys(d ?? {})) overridden.add(f);
         // A layer resized in its component keeps that size; otherwise it takes the new one's
-        // (verified: TTRPG, 291 unresized swaps take the new size; Local PtoX designs, 1000×1000
-        // icons swapped into resized 24×24 and 18×18 layers keep the layer's size).
+        // (verified: TTRPG, 291 unresized swaps take the new size; in a 2026 export, 1000×1000 icons
+        // swapped into resized 24×24 and 18×18 layers keep the layer's size).
         if (swapResizeKept(src, this.nodes.get(guidToString(src.symbolData?.symbolID ?? swapped))))
           overridden.add('size');
         for (const f of INSTANCE_FIELDS) {
@@ -557,9 +557,8 @@ export class FigDocument {
 
   /**
    * An override that sets a style without its values (`styleIdForFill` without `fillPaints`, and
-   * so on) gives the layer the style's values: Figma draws the style (verified: Local PtoX designs,
-   * 234 fill-style-only and 6 stroke-style-only overrides; a valve drawn in the "Running" style's
-   * colour in Figma's export).
+   * so on) gives the layer the style's values: Figma draws the style (verified: a 2026 export with
+   * 234 fill-style-only and 6 stroke-style-only overrides, against Figma's PNG export).
    */
   private applyStyleOverrides(data: NodeChange, o: Record<string, any>): void {
     for (const [ref, field, from] of STYLE_VALUE_FIELDS) {

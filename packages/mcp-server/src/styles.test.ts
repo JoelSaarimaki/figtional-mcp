@@ -156,7 +156,7 @@ describe('text styles', () => {
 describe('style-only overrides', () => {
   it("draw a layer inside an instance with the style's paint when the override has no values", async () => {
     const r = await run(`
-      const style = figma.createPaintStyle(); style.name = 'Running';
+      const style = figma.createPaintStyle(); style.name = 'Accent';
       style.paints = [{ type: 'SOLID', color: { r: 0.4, g: 0.5, b: 0.6 } }];
       const c = figma.createComponent();
       const rect = figma.createRectangle(); rect.fills = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; c.appendChild(rect);
