@@ -6,6 +6,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.3.1]
+
 ### Fixed
 
 - Component slots: an instance whose slot is filled with other content now shows that content, in screenshots, the viewer and the Plugin API, instead of the component's default content.
@@ -128,7 +130,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.0...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.1...development
+[0.3.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.1.4...v0.2.0
