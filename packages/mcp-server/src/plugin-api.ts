@@ -4,6 +4,7 @@
  * (docs/figma-mcp-tools.md §5); unsupported APIs throw NotSupportedInFigtional.
  */
 import {
+  type Matrix,
   type NodeChange,
   decodeVectorNetwork,
   encodeVectorNetwork,
@@ -582,7 +583,10 @@ export function createFigmaApi(ctx: ApiContext) {
       if (child.type === 'PAGE') throw new Error('Cannot move a page into a node');
       // Like Figma, reparenting keeps the child's x/y relative to its parent (Figma's own skills:
       // "Reparenting preserves relative x/y values"), so its position on the canvas may change.
+      // Inside a group that parent is the group's container.
+      const t = pluginTransform(childScene, childScene.data.transform);
       session.move(child.id, this.id, index);
+      setPluginTransform(scene(child.id), t);
       session.markDirty(this.id);
     }
   }
@@ -646,6 +650,24 @@ export function createFigmaApi(ctx: ApiContext) {
     }
   }
 
+  /**
+   * Groups and boolean operations have no coordinates of their own in the Plugin API: a layer in
+   * one is placed relative to the nearest other container, as in Figma. In the file it is stored
+   * relative to the group.
+   */
+  function groupOffset(s: SceneNode): Matrix {
+    let m = IDENTITY_T as Matrix;
+    for (let p = s.parent; p && (p.type === 'GROUP' || p.figType === 'BOOLEAN_OPERATION'); p = p.parent)
+      m = multiply(p.relativeTransform, m);
+    return m;
+  }
+  function pluginTransform(s: SceneNode, own: Matrix = s.relativeTransform): Matrix {
+    return multiply(groupOffset(s), own ?? IDENTITY_T);
+  }
+  function setPluginTransform(s: SceneNode, t: Matrix): void {
+    editRaw(s.id, { transform: multiply(invert(groupOffset(s)), t) });
+  }
+
   class Node extends BaseNode {
     // ------------------------------------------------ general
     get visible() {
@@ -697,19 +719,17 @@ export function createFigmaApi(ctx: ApiContext) {
     // ------------------------------------------------ geometry
     get x() {
       flushLayout();
-      return this._s.relativeTransform.m02;
+      return pluginTransform(this._s).m02;
     }
     set x(v: number) {
-      const t = { ...(this._d.transform ?? IDENTITY_T), m02: Number(v) };
-      editRaw(this.id, { transform: t });
+      setPluginTransform(this._s, { ...pluginTransform(this._s, this._d.transform), m02: Number(v) });
     }
     get y() {
       flushLayout();
-      return this._s.relativeTransform.m12;
+      return pluginTransform(this._s).m12;
     }
     set y(v: number) {
-      const t = { ...(this._d.transform ?? IDENTITY_T), m12: Number(v) };
-      editRaw(this.id, { transform: t });
+      setPluginTransform(this._s, { ...pluginTransform(this._s, this._d.transform), m12: Number(v) });
     }
     get width() {
       flushLayout();
@@ -721,20 +741,18 @@ export function createFigmaApi(ctx: ApiContext) {
     }
     get rotation() {
       flushLayout();
-      return rotationDegrees(this._s.relativeTransform);
+      return rotationDegrees(pluginTransform(this._s));
     }
     set rotation(deg: number) {
-      const t = this._d.transform ?? IDENTITY_T;
+      const t = pluginTransform(this._s, this._d.transform);
       const a = (-Number(deg) * Math.PI) / 180;
-      editRaw(this.id, {
-        transform: {
-          m00: Math.cos(a),
-          m01: -Math.sin(a),
-          m02: t.m02,
-          m10: Math.sin(a),
-          m11: Math.cos(a),
-          m12: t.m12,
-        },
+      setPluginTransform(this._s, {
+        m00: Math.cos(a),
+        m01: -Math.sin(a),
+        m02: t.m02,
+        m10: Math.sin(a),
+        m11: Math.cos(a),
+        m12: t.m12,
       });
     }
     get absoluteTransform() {
@@ -747,7 +765,7 @@ export function createFigmaApi(ctx: ApiContext) {
     }
     get relativeTransform() {
       flushLayout();
-      const t = this._s.relativeTransform;
+      const t = pluginTransform(this._s);
       return [
         [t.m00, t.m01, t.m02],
         [t.m10, t.m11, t.m12],

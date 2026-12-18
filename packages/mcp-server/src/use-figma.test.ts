@@ -387,7 +387,7 @@ describe('use_figma edits', () => {
       const grouped = { type: g.type, name: g.name, box: [g.x, g.y, g.width, g.height],
         kids: g.children.map(c => [c.id === a.id ? 'a' : 'b', c.x, c.y]),
         abs: [a.absoluteTransform[0][2], a.absoluteTransform[1][2]] };
-      b.x = 140; // the group grows to the right
+      b.x = 140; // the group grows to the right (x is relative to holder, as in Figma)
       const grown = [g.x, g.width];
       a.x = -10; // and moves left, keeping b where it is
       const moved = [g.x, g.width, b.absoluteTransform[0][2]];
@@ -400,21 +400,37 @@ describe('use_figma edits', () => {
       type: 'GROUP',
       name: 'Group 1',
       box: [10, 10, 50, 30],
+      // Like Figma, a layer in a group is placed relative to the group's container (holder).
       kids: [
-        ['a', 0, 0],
-        ['b', 40, 20],
+        ['a', 10, 10],
+        ['b', 50, 30],
       ],
       abs: [110, 110],
     });
-    expect(o.grown).toEqual([10, 150]); // b spans 140–150 inside the group
-    expect(o.moved).toEqual([0, 160, 250]); // a at -10 moves the group left; b stays at 250
+    expect(o.grown).toEqual([10, 140]); // b spans 140–150 in holder
+    expect(o.moved).toEqual([-10, 160, 240]); // a at -10 moves the group left; b stays at 240
     expect(o.after).toEqual([
-      [0, 10, true],
-      [150, 30, true],
+      [-10, 10, true],
+      [140, 30, true],
     ]);
     const doc = reload();
     expect(doc.getNodeById(o.id)).toBeUndefined();
     expect(doc.getNodeById(o.holder)!.children).toHaveLength(2);
+  });
+
+  it('keeps a layer in place when it is moved within or into a group', async () => {
+    const r = await run(`
+      const holder = figma.createFrame(); holder.x = 100; holder.y = 100; holder.resize(300, 300);
+      const a = figma.createRectangle(); holder.appendChild(a); a.x = 40; a.y = 40;
+      const b = figma.createRectangle(); holder.appendChild(b); b.x = 120; b.y = 80;
+      const g = figma.group([a, b], holder);
+      g.insertChild(0, b); // reorder inside the group
+      const c = figma.createRectangle(); holder.appendChild(c); c.x = 200; c.y = 200;
+      g.appendChild(c); // into the group: x/y stay relative to holder
+      return [b.x, b.y, b.absoluteBoundingBox.x, c.x, c.y, c.absoluteBoundingBox.y, g.x, g.y];
+    `);
+    expect(r.ok, r.text).toBe(true);
+    expect(JSON.parse(r.text)).toEqual([120, 80, 220, 200, 200, 300, 40, 40]);
   });
 
   it('exports nodes as PNG and SVG and reads their CSS', async () => {

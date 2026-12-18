@@ -8,6 +8,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
+- `use_figma`: `x`, `y`, `relativeTransform` and `rotation` of layers inside groups and boolean operations were relative to the group, not to the group's frame as in Figma. Scripts that moved such layers put them in the wrong place, and moving a layer into a group shifted it.
 - Swapping a nested instance (instance-swap property or variant) gave it the new component's size even when the layer had been resized, so icons drawn at 1000×1000 and used at 24×24 grew to full size and disappeared from view. A resized layer now keeps its size, as in Figma; `swapComponent` and variant switches on resized instances do the same.
 - `use_figma`: `setProperties` with the variant an instance already has threw away the instance's stored layout as if it had switched variant.
 - Layers inside instances whose override sets only a fill, stroke or effect style (no values, as Figma often stores it) were drawn with the component's own colour instead of the style's. For example, valves drawn black instead of in their "Running" colour.
