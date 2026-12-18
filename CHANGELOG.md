@@ -13,8 +13,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
-- `clone()` of an instance whose slot is filled gives the copy its own copy of the slot content, as Figma does. Before, the copies shared the original's content, so editing it in one changed them all.
-- An instance's own resize (and other root overrides) of a component copied from a library is keyed by the component's library id, as Figma stores it. It was keyed by the component's id in the file, which Figma doesn't match.
+- `use_figma`: `clone()` of an instance whose slot is filled gives the copy its own copy of the slot content, as Figma does. Before, the copies shared the original's content, so editing it in one changed them all.
+- `use_figma`: an instance's own resize (and other root overrides) of a component copied from a library is keyed by the component's library id, as Figma stores it. It was keyed by the component's id in the file, which Figma doesn't match.
 - A nested instance that an enclosing instance gives another size lays out its content again, instead of keeping the layout stored for its old size.
 - Text changed from an enclosing instance is drawn with the new text, not with the layout a nested instance stored for its old text.
 
