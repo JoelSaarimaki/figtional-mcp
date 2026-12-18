@@ -10,6 +10,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 - Viewer: the top bar's "View only" label is replaced by a **Show UI** checkbox. Unchecked, it hides the layer and inspect panels so the canvas fills the window (also in links: `&ui=0`).
 
+### Fixed
+
+- `clone()` of an instance whose slot is filled gives the copy its own copy of the slot content, as Figma does. Before, the copies shared the original's content, so editing it in one changed them all.
+
 ## [0.3.3]
 
 ### Fixed

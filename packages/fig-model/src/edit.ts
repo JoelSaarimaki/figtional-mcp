@@ -15,6 +15,7 @@ import {
   decodePathCommands,
   encodePathCommands,
   guidToString,
+  isNullGuid,
 } from '@figtional/fig-format';
 import {
   type FigDocument,
@@ -170,11 +171,43 @@ export class EditSession {
     // Text edited earlier in the same call isn't measured until commit(); its copies must be too,
     // or they keep the unmeasured size (e.g. 0×0 for new text) and auto layout around them is wrong.
     const pendingText: string[] = [];
+    // Slot content is stored on the internal page and referenced from slot property assignments.
+    // Each instance owns its slot content, so a copy gets its own copy of that content too.
+    const slotCopies = new Map<string, GUID>();
+    const copySlotContent = (ref: GUID): GUID => {
+      const key = guidToString(ref);
+      const done = slotCopies.get(key);
+      if (done) return done;
+      const content = this.doc.nodes.get(key);
+      const home = content?.parentIndex
+        ? this.doc.nodes.get(guidToString(content.parentIndex.guid))
+        : undefined;
+      if (!content || !home || !isInternalPage(home)) return ref;
+      const homeId = guidToString(home.guid);
+      const c = copy(content, home.guid, this.positionAt(homeId, undefined));
+      slotCopies.set(key, c.guid);
+      return c.guid;
+    };
+    const remapSlots = (v: any): void => {
+      if (!v || typeof v !== 'object' || ArrayBuffer.isView(v)) return;
+      if (Array.isArray(v)) {
+        for (const x of v) remapSlots(x);
+        return;
+      }
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'slotContentId' && x && !isNullGuid(x as GUID)) v[k] = copySlotContent(x as GUID);
+        else if (k === 'slotContentIdValue' && (x as any)?.guid && !isNullGuid((x as any).guid))
+          (x as any).guid = copySlotContent((x as any).guid);
+        else remapSlots(x);
+      }
+    };
     const copy = (n: NodeChange, newParent: GUID, position: string): NodeChange => {
       const c = structuredClone(n);
       c.guid = this.newGuid();
       c.parentIndex = { guid: newParent, position };
       delete c.overrideKey;
+      remapSlots(c.componentPropAssignments);
+      remapSlots(c.symbolData?.symbolOverrides);
       this.doc.message.nodeChanges.push(c);
       if (n.type === 'TEXT' && this.dirtyText.has(guidToString(n.guid)))
         pendingText.push(guidToString(c.guid));

@@ -1,7 +1,7 @@
 import { FigArchive } from '@figtional/fig-format';
 import { describe, expect, it } from 'vitest';
 import { syntheticFig } from '../../../test/synthetic.js';
-import { FigDocument, assignmentValue } from './index.js';
+import { EditSession, FigDocument, assignmentValue } from './index.js';
 
 const g = (sessionID: number, localID: number) => ({ sessionID, localID });
 const parent = (s: number, l: number, position: string) => ({ guid: g(s, l), position });
@@ -157,5 +157,25 @@ describe('slots', () => {
     const doc = slotDoc();
     expect(doc.getNodeById('I4:1;2:2')!.children).toHaveLength(1); // expand the instance first
     expect(doc.getNodeById('3:2')!.parent!.id).toBe('3:1');
+  });
+});
+
+describe('cloning an instance with slot content', () => {
+  it('gives the copy its own slot content', () => {
+    const doc = slotDoc();
+    const session = new EditSession(doc);
+    const copy = session.clone('4:1');
+    const ref = copy.componentPropAssignments![0]!.varValue.value.slotContentIdValue.guid;
+    expect(ref).not.toEqual(g(3, 1));
+    const content = doc.getNodeById(`${ref.sessionID}:${ref.localID}`)!;
+    expect(content.parent!.id).toBe('0:2');
+    expect(content.children.map((c) => c.name)).toEqual(['Filled']);
+    expect(content.children[0]!.id).not.toBe('3:2');
+    // The original keeps its content.
+    expect(
+      doc.getNodeById('4:1')!.data.componentPropAssignments[0].varValue.value.slotContentIdValue.guid,
+    ).toEqual(g(3, 1));
+    const id = `${copy.guid.sessionID}:${copy.guid.localID}`;
+    expect(doc.getNodeById(`I${id};2:2`)!.children[0]!.id).toBe(content.children[0]!.id);
   });
 });
