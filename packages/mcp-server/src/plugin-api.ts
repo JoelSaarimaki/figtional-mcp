@@ -34,6 +34,7 @@ import {
   transformedBounds,
   isGroupData,
   outlineOf,
+  scaledFields,
 } from '@figtional/fig-model';
 import { fontFallbacksIn, renderPng, renderSvg } from '@figtional/fig-render';
 import { nodeCss } from './design-context.js';
@@ -66,6 +67,52 @@ import { variablesMembers } from './node-variables.js';
 import { vectorsMembers } from './node-vectors.js';
 
 export { FigtionalUnsupported };
+
+/**
+ * Fields a layer inside an instance can override. Most are seen as overrides in Figma files
+ * (docs/fig-format.md §8); strokeWeight, lineHeight and letterSpacing are assumed to work alike.
+ */
+const SUBLAYER_OVERRIDES = [
+  'textData',
+  'visible',
+  'fillPaints',
+  'strokePaints',
+  'opacity',
+  'name',
+  'fontSize',
+  'fontName',
+  'lineHeight',
+  'letterSpacing',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'derivedTextData',
+  'textAutoResize',
+  'size',
+  'minSize',
+  'maxSize',
+  'stackPrimarySizing',
+  'stackCounterSizing',
+  'stackSpacing',
+  'stackCounterSpacing',
+  'stackHorizontalPadding',
+  'stackVerticalPadding',
+  'stackPaddingRight',
+  'stackPaddingBottom',
+  'strokeWeight',
+  'borderStrokeWeightsIndependent',
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'dashPattern',
+  'cornerRadius',
+  'rectangleCornerRadiiIndependent',
+  'rectangleTopLeftCornerRadius',
+  'rectangleTopRightCornerRadius',
+  'rectangleBottomLeftCornerRadius',
+  'rectangleBottomRightCornerRadius',
+  'effects',
+];
 
 /** Plugin id under which use_figma's own plugin data is stored (Figma MCP's id isn't known). */
 const PLUGIN_ID = 'figma-mcp-use-figma';
@@ -239,6 +286,30 @@ export function createFigmaApi(ctx: ApiContext) {
     },
   });
 
+  /** resize() moves and resizes children by their constraints; resizeWithoutConstraints() doesn't. */
+  function resizeWith(node: any, w: number, h: number, constraints: boolean) {
+    if (!(w >= 0.01) || !(h >= 0)) throw new Error('Property value out of range: width/height');
+    const d = node._d;
+    const sublayer = node._s.isInstanceSublayer;
+    const from = { x: node.width, y: node.height };
+    const to = { x: Number(w), y: node.type === 'LINE' ? 0 : Number(h) };
+    const fields: Record<string, unknown> = { size: to };
+    // resize() makes auto-layout axes fixed, and auto-width text fixed.
+    if (stackProps(d)) {
+      fields.stackPrimarySizing = 'FIXED';
+      // An override must say so; on the node itself a missing field is FIXED.
+      if (sublayer) fields.stackCounterSizing = 'FIXED';
+      else delete d.stackCounterSizing;
+    }
+    if (node.type === 'TEXT' && d.textAutoResize === 'WIDTH_AND_HEIGHT') fields.textAutoResize = 'NONE';
+    if (node.type === 'TEXT') requireFonts(d);
+    editRaw(node.id, fields);
+    if (sublayer) return; // its content follows its constraints when the instance is expanded
+    const raw = session.raw(node.id);
+    session.invalidateGeometry(raw);
+    if (constraints) session.constrainChildren(raw, from, to);
+  }
+
   const wrap = (s: SceneNode | undefined): any => {
     if (!s) return null;
     let w = wrappers.get(s.id);
@@ -259,22 +330,12 @@ export function createFigmaApi(ctx: ApiContext) {
   const editRaw = (id: string, fields: Record<string, unknown>, opts: { text?: boolean } = {}) => {
     const s = scene(id);
     if (s.isInstanceSublayer) {
-      const allowed = [
-        'textData',
-        'visible',
-        'fillPaints',
-        'strokePaints',
-        'opacity',
-        'name',
-        'fontSize',
-        'fontName',
-        'derivedTextData',
-      ];
+      const allowed = SUBLAYER_OVERRIDES;
       const bad = Object.keys(fields).filter((k) => !allowed.includes(k));
       if (bad.length) {
         throw new FigtionalUnsupported(
           `changing ${bad.join(', ')} on a layer inside an instance`,
-          'Supported overrides: characters, visible, fills, strokes, opacity, name, fontSize, fontName. Detach the instance or edit the main component instead.',
+          'Supported overrides: characters, visible, fills, strokes, opacity, name, text styles, size (resize, rescale), stroke weights, corner radii, effects, auto-layout sizing, spacing and padding. Detach the instance or edit the main component instead.',
         );
       }
       session.setOverride(s, fields);
@@ -639,26 +700,58 @@ export function createFigmaApi(ctx: ApiContext) {
       return this.absoluteBoundingBox;
     }
     resize(w: number, h: number) {
-      if (!(w >= 0.01) || !(h >= 0)) throw new Error('Property value out of range: width/height');
-      const d = this._d;
-      const fields: Record<string, unknown> = {
-        size: { x: Number(w), y: this.type === 'LINE' ? 0 : Number(h) },
-      };
-      // resize() makes auto-layout axes fixed, and auto-width text fixed.
-      if (stackProps(d)) {
-        fields.stackPrimarySizing = 'FIXED';
-        delete d.stackCounterSizing;
-      }
-      if (this.type === 'TEXT' && d.textAutoResize === 'WIDTH_AND_HEIGHT') fields.textAutoResize = 'NONE';
-      if (this.type === 'TEXT') requireFonts(d);
-      editRaw(this.id, fields);
-      session.invalidateGeometry(session.raw(this.id));
+      resizeWith(this, w, h, true);
     }
     resizeWithoutConstraints(w: number, h: number) {
-      this.resize(w, h);
+      resizeWith(this, w, h, false);
     }
+    /**
+     * Figma's Scale tool: the node and everything in it grow by `scale` from the node's top-left
+     * corner, including text sizes, stroke weights, corner radii, effects and auto-layout spacing.
+     */
     rescale(scale: number) {
-      this.resize(this.width * scale, this.height * scale);
+      if (typeof scale !== 'number' || !(scale >= 0.01))
+        throw new Error('Property value out of range: scale');
+      flushLayout();
+      const k = Number(scale);
+      const visit = (s: SceneNode, isRoot: boolean) => {
+        const d = s.data;
+        if (s.figType === 'TEXT') requireFonts(d);
+        const children = s.children;
+        const fields: Record<string, unknown> = {
+          ...scaledFields(d, k),
+          size: { x: s.width * k, y: s.figType === 'LINE' ? 0 : s.height * k },
+        };
+        const t = s.relativeTransform;
+        const transform = isRoot ? undefined : { ...t, m02: t.m02 * k, m12: t.m12 * k };
+        // Figma's outlines scale exactly with the node.
+        const geometry: Record<string, unknown> = {};
+        if (s.figType !== 'TEXT') {
+          if (d.fillGeometry) geometry.fillGeometry = session.scaledGeometry(d.fillGeometry, k, k);
+          if (d.strokeGeometry) geometry.strokeGeometry = session.scaledGeometry(d.strokeGeometry, k, k);
+        }
+        if (s.isInstanceSublayer) {
+          session.setOverride(s, fields);
+          // Positions inside an instance aren't overrides: Figma keeps them as derived layout.
+          const derived: Record<string, unknown> = { size: fields.size, ...geometry };
+          // Text is laid out again at its new size.
+          if (s.figType === 'TEXT') derived.derivedTextData = undefined;
+          if (transform) derived.transform = transform;
+          session.setDerived(s, derived);
+        } else {
+          if (transform) fields.transform = transform;
+          editRaw(s.id, fields, { text: s.figType === 'TEXT' });
+          const raw = session.raw(s.id);
+          session.invalidateGeometry(raw);
+          Object.assign(raw, geometry);
+        }
+        for (const c of children) visit(c, false);
+      };
+      // Read the whole subtree first: editing the root drops an instance's derived layout, which
+      // layers built afterwards would no longer see.
+      const root: SceneNode = this._s;
+      root.walk(() => {});
+      visit(root, true);
     }
 
     // ------------------------------------------------ tree editing

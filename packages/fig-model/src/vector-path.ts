@@ -337,37 +337,126 @@ export function subpathsToNetwork(paths: Subpath[], fill: 'NONZERO' | 'ODD' | nu
 
 const f = (n: number) => String(Math.round(n * 1000) / 1000);
 
-/** SVG path data of a network (every segment; closed loops end with Z), scaled from its normalized size. */
-export function networkToPathData(net: VectorNetwork, sx = 1, sy = 1, onlyRegions = false): string {
-  const parts: string[] = [];
+/**
+ * SVG path data of a network (every segment; closed loops end with Z), scaled from its normalized
+ * size. With `cornerRadius` (in output units, Figma's VectorNode.cornerRadius), corners where two
+ * straight segments meet are rounded with circular arcs, shrunk where a segment is too short.
+ */
+export function networkToPathData(
+  net: VectorNetwork,
+  sx = 1,
+  sy = 1,
+  onlyRegions = false,
+  cornerRadius = 0,
+): string {
   const P = (i: number) => net.vertices[i]!;
-  const seg = (k: number) => {
-    const s = net.segments[k]!;
-    const a = P(s.start);
-    const b = P(s.end);
-    const straight = !s.tangentStart.x && !s.tangentStart.y && !s.tangentEnd.x && !s.tangentEnd.y;
-    return straight
-      ? `L${f(b.x * sx)} ${f(b.y * sy)}`
-      : `C${f((a.x + s.tangentStart.x) * sx)} ${f((a.y + s.tangentStart.y) * sy)} ${f((b.x + s.tangentEnd.x) * sx)} ${f((b.y + s.tangentEnd.y) * sy)} ${f(b.x * sx)} ${f(b.y * sy)}`;
-  };
+  const chains: { segs: number[]; closed: boolean }[] = [];
   if (onlyRegions) {
-    for (const r of net.regions) {
-      for (const loop of r.loops) {
-        if (!loop.length) continue;
-        const s0 = net.segments[loop[0]!]!;
-        parts.push(`M${f(P(s0.start).x * sx)} ${f(P(s0.start).y * sy)}`, ...loop.map(seg), 'Z');
-      }
-    }
-    return parts.join('');
+    for (const r of net.regions)
+      for (const loop of r.loops) if (loop.length) chains.push({ segs: loop, closed: true });
+  } else {
+    // Strokes: chains of consecutive segments.
+    let prevEnd = -1;
+    net.segments.forEach((s, k) => {
+      if (s.start !== prevEnd || !chains.length) chains.push({ segs: [], closed: false });
+      chains[chains.length - 1]!.segs.push(k);
+      prevEnd = s.end;
+    });
   }
-  // Strokes: chains of consecutive segments.
-  let prevEnd = -1;
-  net.segments.forEach((s, k) => {
-    if (s.start !== prevEnd) parts.push(`M${f(P(s.start).x * sx)} ${f(P(s.start).y * sy)}`);
-    parts.push(seg(k));
-    prevEnd = s.end;
-  });
+  const parts: string[] = [];
+  for (const c of chains) {
+    if (cornerRadius > 0)
+      parts.push(
+        roundedChain(net, c.segs, c.closed || isLoop(net, c.segs), onlyRegions, sx, sy, cornerRadius),
+      );
+    else {
+      const s0 = net.segments[c.segs[0]!]!;
+      parts.push(
+        `M${f(P(s0.start).x * sx)} ${f(P(s0.start).y * sy)}`,
+        ...c.segs.map((k) => segmentData(net, k, sx, sy)),
+      );
+      if (c.closed) parts.push('Z');
+    }
+  }
   return parts.join('');
+}
+
+function segmentData(net: VectorNetwork, k: number, sx: number, sy: number): string {
+  const s = net.segments[k]!;
+  const a = net.vertices[s.start]!;
+  const b = net.vertices[s.end]!;
+  return isStraight(s)
+    ? `L${f(b.x * sx)} ${f(b.y * sy)}`
+    : `C${f((a.x + s.tangentStart.x) * sx)} ${f((a.y + s.tangentStart.y) * sy)} ${f((b.x + s.tangentEnd.x) * sx)} ${f((b.y + s.tangentEnd.y) * sy)} ${f(b.x * sx)} ${f(b.y * sy)}`;
+}
+
+const isStraight = (s: VectorNetwork['segments'][number]) =>
+  !s.tangentStart.x && !s.tangentStart.y && !s.tangentEnd.x && !s.tangentEnd.y;
+
+/** A stroke chain that ends where it starts. */
+function isLoop(net: VectorNetwork, segs: number[]): boolean {
+  return segs.length > 1 && net.segments[segs[segs.length - 1]!]!.end === net.segments[segs[0]!]!.start;
+}
+
+/** One chain with its straight-to-straight corners rounded. */
+function roundedChain(
+  net: VectorNetwork,
+  segs: number[],
+  closed: boolean,
+  closeWithZ: boolean,
+  sx: number,
+  sy: number,
+  radius: number,
+): string {
+  const n = segs.length;
+  const seg = (i: number) => net.segments[segs[i]!]!;
+  const pt = (v: number) => ({ x: net.vertices[v]!.x * sx, y: net.vertices[v]!.y * sy });
+  // corner[i]: rounding at the start of segment i (between segment i-1 and i).
+  const corner: ({ cutIn: Pt; cutOut: Pt; r: number; sweep: number } | undefined)[] = [];
+  for (let i = 0; i < n; i++) {
+    if (i === 0 && !closed) continue;
+    const prev = seg((i - 1 + n) % n);
+    const cur = seg(i);
+    if (!isStraight(prev) || !isStraight(cur)) continue;
+    const a = pt(prev.start);
+    const v = pt(cur.start);
+    const b = pt(cur.end);
+    const la = Math.hypot(a.x - v.x, a.y - v.y);
+    const lb = Math.hypot(b.x - v.x, b.y - v.y);
+    if (la < 1e-9 || lb < 1e-9) continue;
+    const u1 = { x: (a.x - v.x) / la, y: (a.y - v.y) / la };
+    const u2 = { x: (b.x - v.x) / lb, y: (b.y - v.y) / lb };
+    const angle = Math.acos(Math.max(-1, Math.min(1, u1.x * u2.x + u1.y * u2.y)));
+    if (angle < 1e-3 || Math.PI - angle < 1e-3) continue; // folded back or straight on
+    const tan = Math.tan(angle / 2);
+    // Each segment can give at most half of itself to each of its two corners.
+    const t = Math.min(radius / tan, la / 2, lb / 2);
+    const cross = -u1.x * u2.y + u1.y * u2.x; // turn direction of the path
+    corner[i] = {
+      cutIn: { x: v.x + u1.x * t, y: v.y + u1.y * t },
+      cutOut: { x: v.x + u2.x * t, y: v.y + u2.y * t },
+      r: t * tan,
+      sweep: cross > 0 ? 1 : 0,
+    };
+  }
+  const out: string[] = [];
+  const first = corner[0];
+  const start = first ? first.cutOut : pt(seg(0).start);
+  out.push(`M${f(start.x)} ${f(start.y)}`);
+  for (let i = 0; i < n; i++) {
+    const s = seg(i);
+    const nextCorner = i + 1 < n ? corner[i + 1] : closed ? corner[0] : undefined;
+    if (isStraight(s)) {
+      const end = nextCorner ? nextCorner.cutIn : pt(s.end);
+      out.push(`L${f(end.x)} ${f(end.y)}`);
+    } else out.push(segmentData(net, segs[i]!, sx, sy));
+    if (nextCorner) {
+      const c = nextCorner;
+      out.push(`A${f(c.r)} ${f(c.r)} 0 0 ${c.sweep} ${f(c.cutOut.x)} ${f(c.cutOut.y)}`);
+    }
+  }
+  if (closeWithZ) out.push('Z');
+  return out.join('');
 }
 
 /** Appends `other` to `target` (indices shifted), e.g. open stroke-only paths to a filled network. */

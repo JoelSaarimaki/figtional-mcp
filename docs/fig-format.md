@@ -132,7 +132,7 @@ Sizes: Playground 33 nodes / 151 blobs; TTRPG stuff 4,378 / 1,043; Futurice.com 
 - `effects` (shadows, blurs; §5).
 - `fillGeometry` / `strokeGeometry`: precomputed outlines (`commandsBlob`, §3). Derived data: Figma recomputes them for new and resized shapes on import (verified, M8 and new-tools import checks).
 - `vectorData: { vectorNetworkBlob, normalizedSize }` for VECTOR, BRUSH and shapes.
-- Constraints: `horizontalConstraint`, `verticalConstraint`, `proportionsConstrained`.
+- Constraints: `horizontalConstraint`, `verticalConstraint` (enum `ConstraintType`: `MIN`, `CENTER`, `MAX`, `STRETCH`, `SCALE`, `FIXED_MIN`, `FIXED_MAX`, from the schema; a missing field is `MIN`; only `CENTER` occurs in Playground), `proportionsConstrained`. **Figtional's resize** applies them to the child's bounding box, as Figma's resize() does; children of groups and boolean operations scale. `FIXED_MIN`/`FIXED_MAX` are *assumed* to act as `MIN`/`MAX` (not seen).
 - `frameMaskDisabled: false` means the frame **clips its content**.
 - `exportSettings`, `editInfo` (user id + timestamps).
 - **Plugin data** (Futurice): `pluginData: [{ pluginID, value, key }]`. Shared plugin data appears with an empty `pluginID` and the namespace prefixed to the key (`tokens-fill`, `tokens-hash` from the Tokens plugin's `tokens` namespace; *assumed* from that pattern). **Figtional writes** shared data that way and its own plugin data under the plugin id `figma-mcp-use-figma` (Figma MCP's real id isn't known).
@@ -249,7 +249,9 @@ The stored `size` and `transform` already contain the **resolved** layout, so un
 - When an instance switches variant, its values are re-keyed to the new variant's stubs.
 - Text bound to a property is changed by setting the property value on the instance that owns it, because property values take precedence over overrides. Other changes inside instances become `symbolOverrides` entries.
 - Instance roots: an instance's own root value (fills, padding, radius…; `INSTANCE_FIELDS` in `fig-model`) is also recorded as an override at guidPath [component id], as in Figma's files (§8.1: in TTRPG every root value that differs from the component has such an override). A component's root change is copied to instances that don't override that field; a swap copies the new component's root fields. A swapped nested instance is expanded with the new component's root fields unless overridden.
-- After changing instance content, Figtional re-lays it out and writes `derivedSymbolData` entries itself (empty `fillGeometry`/`strokeGeometry` for resized shapes, no `derivedTextData` for changed text).
+- After changing instance content, Figtional re-lays it out and writes `derivedSymbolData` entries itself (empty `fillGeometry`/`strokeGeometry` for resized shapes, no `derivedTextData` for changed text; vectors without a network keep their outlines, scaled).
+- **Resizing a layer inside an instance** writes a `size` override, the form Figma uses (verified: `size` is the most common override field in the references, 5,657 entries; `transform` never appears in `symbolOverrides`, only in `derivedSymbolData`). Positions inside instances are therefore stored as derived data only. An instance resized without derived data for its content (resized by Figtional) has its content placed by constraints when it is expanded; `rescale()` writes the scaled sizes as overrides and the scaled positions and outlines as derived data.
+- Overrides and derived entries on layers inside nested instances use the full path from the outermost instance (`[nested instance, …, target]`).
 
 ## 9. Variables, verified
 

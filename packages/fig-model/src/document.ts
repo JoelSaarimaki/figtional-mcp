@@ -9,6 +9,7 @@ import {
 } from '@figtional/fig-format';
 import { INSTANCE_FIELDS } from './instance-fields.js';
 import { IDENTITY, type Rect, multiply, transformedBounds } from './matrix.js';
+import { constrainChild, sizeChanged } from './constraints.js';
 
 /** Node types as the Plugin API names them, keyed by .fig type. */
 export const PLUGIN_TYPE: Record<string, string> = {
@@ -177,6 +178,11 @@ export interface InstanceContext {
   idPrefix: string;
   /** Override ids of the nested instances between the expanded instance and the current node. */
   path: GUID[];
+  /**
+   * Override ids of the nested instances from `root` down to the expanded instance: an override
+   * or derived entry for a node in this context is stored on `root` at [...rootPath, node id].
+   */
+  rootPath: GUID[];
   /** guid-path key → override objects, innermost first (outer ones applied later win). */
   overrides: Map<string, NodeChange[]>;
   /** guid-path key → derived (laid-out) values computed by Figma. */
@@ -407,11 +413,13 @@ export class FigDocument {
       root: outer?.root ?? inst,
       idPrefix: inst.id.startsWith('I') ? inst.id : `I${inst.id}`,
       path: [],
+      rootPath: outer ? [...outer.rootPath, overrideId(inst.data)] : [],
       overrides,
       derived,
       props,
     };
-    return this.rawChildren(guidToString(symbol.guid)).map((c) => this.instanceNode(c, inst, ctx));
+    const resize = resizeOf(inst.data, symbol.size, inst.data.size);
+    return this.rawChildren(guidToString(symbol.guid)).map((c) => this.instanceNode(c, inst, ctx, resize));
   }
 
   private expandInstanceDescendant(node: SceneNode): SceneNode[] {
@@ -419,10 +427,16 @@ export class FigDocument {
     // guidPath only lists nested instances (plus the target), not intermediate frames (verified),
     // so the path stays the same below plain frames.
     const childCtx: InstanceContext = ctx;
-    return this.rawChildren(guidToString(node.guid)).map((c) => this.instanceNode(c, node, childCtx));
+    const resize = resizeOf(node.data, this.nodes.get(guidToString(node.guid))?.size, node.data.size);
+    return this.rawChildren(guidToString(node.guid)).map((c) => this.instanceNode(c, node, childCtx, resize));
   }
 
-  private instanceNode(src: NodeChange, parent: SceneNode, ctx: InstanceContext): SceneNode {
+  private instanceNode(
+    src: NodeChange,
+    parent: SceneNode,
+    ctx: InstanceContext,
+    resize?: ParentResize,
+  ): SceneNode {
     const key = pathKey([...ctx.path, overrideId(src)]);
     const data: NodeChange = { ...src };
     for (const o of ctx.overrides.get(key) ?? []) {
@@ -435,11 +449,18 @@ export class FigDocument {
         ];
       }
     }
+    // Text restyled or resized by an override is laid out anew unless Figma stored that layout.
+    const restyled = textLayoutOverridden(src, data);
+    const sizeOverride = data.size !== src.size ? data.size : undefined;
     const d = ctx.derived.get(key);
     if (d) for (const [f, v] of Object.entries(d)) if (!DERIVED_FIELDS_SKIP.has(f)) data[f] = v;
     // Text changed by an override without Figma's layout for it: the component's glyphs are stale.
     if (data.textData !== src.textData && !d?.derivedTextData && textChanged(src, data))
       delete data.derivedTextData;
+    if (restyled && !d?.derivedTextData) delete data.derivedTextData;
+    // A parent whose size differs from its source without Figma's stored layout for this child
+    // (e.g. an instance resized by use_figma): place the child by its constraints, as Figma does.
+    if (resize && !d?.size && !d?.transform) applyConstraints(data, resize, src, sizeOverride);
     this.applyComponentProps(data, ctx);
     // A swapped nested instance looks like its new component at the root, except for overrides.
     const swapped = data.type === 'INSTANCE' ? this.effectiveSymbolId(data) : undefined;
@@ -577,6 +598,46 @@ export function isGroupData(n: NodeChange): boolean {
     !n.strokePaints?.length &&
     (!n.stackMode || n.stackMode === 'NONE')
   );
+}
+
+interface ParentResize {
+  parent: NodeChange;
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+}
+
+function resizeOf(parent: NodeChange, from: any, to: any): ParentResize | undefined {
+  if (!from || !to || !sizeChanged(from, to)) return undefined;
+  return { parent, from, to };
+}
+
+/** Moves and resizes an expanded child for its parent's new size (see constrainChild). */
+function applyConstraints(data: NodeChange, r: ParentResize, src: NodeChange, keepSize?: any): void {
+  // Constraints move the layer from where the component has it; an overridden size stays.
+  const g = keepSize
+    ? constrainChild(r.parent, { ...data, size: src.size }, r.from, r.to, keepSize)
+    : constrainChild(r.parent, data, r.from, r.to);
+  if (!g) return;
+  data.transform = { ...(data.transform ?? IDENTITY), m02: g.x, m12: g.y };
+  const old = data.size ?? { x: 0, y: 0 };
+  if (!sizeChanged(old, { x: g.w, y: g.h })) return;
+  data.size = { x: g.w, y: g.h };
+  if (data.type === 'TEXT') {
+    if (Math.abs(old.x - g.w) > 1e-6) delete data.derivedTextData;
+    return;
+  }
+  // Stored outlines are for the old size. Without them renderers draw the shape (or the vector
+  // network, scaled to the new size) instead; keep them for vectors that have nothing else.
+  if (data.type === 'VECTOR' && data.vectorData?.vectorNetworkBlob === undefined) return;
+  delete data.fillGeometry;
+  delete data.strokeGeometry;
+}
+
+const TEXT_LAYOUT_FIELDS = ['fontSize', 'fontName', 'lineHeight', 'letterSpacing', 'size'];
+
+function textLayoutOverridden(src: NodeChange, data: NodeChange): boolean {
+  if (data.type !== 'TEXT') return false;
+  return TEXT_LAYOUT_FIELDS.some((f) => JSON.stringify(src[f]) !== JSON.stringify(data[f]));
 }
 
 function textChanged(a: Record<string, any>, b: Record<string, any>): boolean {

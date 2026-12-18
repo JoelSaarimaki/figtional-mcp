@@ -295,7 +295,7 @@ function shapePaths(b: SvgBuilder, n: NodeChange): { d: string; rule: string }[]
   if (net) {
     const { sx, sy } = networkScale(n);
     return net.regions.map((r) => ({
-      d: networkToPathData({ ...net, regions: [r] }, sx, sy, true),
+      d: networkToPathData({ ...net, regions: [r] }, sx, sy, true, n.cornerRadius ?? 0),
       rule: r.windingRule === 'ODD' ? 'evenodd' : 'nonzero',
     }));
   }
@@ -340,7 +340,7 @@ function strokeOutlines(b: SvgBuilder, n: NodeChange): string[] {
   const net = vectorNetworkOf(b, n);
   if (net) {
     const { sx, sy } = networkScale(n);
-    const d = networkToPathData(net, sx, sy);
+    const d = networkToPathData(net, sx, sy, false, n.cornerRadius ?? 0);
     return d ? [d] : [];
   }
   return shapePaths(b, n).map((s) => s.d);

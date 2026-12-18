@@ -6,6 +6,20 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Added
+
+- `use_figma`: `resize()` moves and resizes children by their constraints (`MIN`, `MAX`, `CENTER`, `STRETCH`, `SCALE`; group and boolean children scale), down the tree, as Figma does. `resizeWithoutConstraints()` leaves them in place. An instance's content follows its constraints too, and constraints act on the bounding box of rotated layers.
+- `use_figma`: `rescale()`, Figma's scale tool: sizes and positions, text sizes, line heights and letter spacing, stroke weights, corner radii, effects, auto-layout spacing and padding, dashes and min/max sizes all scale, also inside instances.
+- `use_figma`: layers inside instances can be resized (`resize`, `rescale`): the new size is stored as a size override, as in Figma's files, and the layer's content follows its constraints. Stroke weights, corner radii, effects, sizing modes, spacing and padding can also be overridden inside instances now.
+- `use_figma`: `strokeJoin` (`MITER`, `BEVEL`, `ROUND`).
+- Screenshots, the viewer and exports draw `cornerRadius` on vector paths (rounded corners between straight segments).
+
+### Fixed
+
+- Overrides on layers two or more instances deep were stored at a path relative to the nearest instance instead of the outermost one, so they didn't show up after saving.
+- An auto-layout instance that its parent resized afterwards (for example an absolutely positioned instance whose auto-layout parent grew) lost its laid-out content and was drawn from the component again.
+- Vectors that only have stored outlines (no vector network), such as icons inside instances, are stretched with their layer when it is resized, instead of keeping their old size.
+
 ## [0.3.1]
 
 ### Fixed

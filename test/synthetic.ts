@@ -123,7 +123,9 @@ message NodeChange {
   BooleanOperation booleanOperation = 107; float cornerSmoothing = 108; int maxLines = 109;
   TextTruncation textTruncation = 110; LayoutGrid[] layoutGrids = 111; PluginData[] pluginData = 112;
   uint count = 113; float starInnerScale = 114; ArcData arcData = 115;
+  ConstraintType horizontalConstraint = 116; ConstraintType verticalConstraint = 117;
 }
+enum ConstraintType { MIN = 0; CENTER = 1; MAX = 2; STRETCH = 3; SCALE = 4; FIXED_MIN = 5; FIXED_MAX = 6; }
 message VectorData { uint vectorNetworkBlob = 1; Vector normalizedSize = 2; }
 enum StrokeCap { NONE = 0; ROUND = 1; SQUARE = 2; ARROW_LINES = 3; ARROW_EQUILATERAL = 4; DIAMOND_FILLED = 5; TRIANGLE_FILLED = 6; CIRCLE_FILLED = 7; }
 enum BooleanOperation { UNION = 0; INTERSECT = 1; SUBTRACT = 2; XOR = 3; }
