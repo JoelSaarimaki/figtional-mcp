@@ -16,9 +16,9 @@ Secondary deliverable: a **read-only web viewer** (`figtional serve`) that rende
 
 The files must round-trip: a `.fig` written by Figtional must open in Figma without errors or lost design data.
 
-## Status (version 0.4.0)
+## Status (version 0.4.1)
 
-The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.4.0. Work for the next release happens on the `development` branch.
+The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.4.1. Work for the next release happens on the `development` branch.
 
 | Milestone | State |
 |---|---|
@@ -41,6 +41,8 @@ The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this 
 | Plugin API fidelity (0.3.3) | **Done** (fixes found while editing a real design file): layers inside instances whose override sets only a style are drawn with the style's values (checked against a Figma PNG export); a swapped nested instance keeps the size of a resized layer; `set*StyleIdAsync` works on layers inside instances (stored as overrides); `'prop' in node` is false for members the node type lacks; `x`/`y`/`relativeTransform`/`rotation` inside groups and boolean operations are relative to the group's frame; auto-height text is measured at the right width. No new file fields are written, so no new Figma import check is needed beyond 0.3.2's. |
 | Text API (0.4.0) | **Done; Figma import checked** (0.3.4 + `6a71239`, re-checked with `1695534`: everything imports as written; cap-height leading trim needs the text layout versions, which Figtional writes): the full range API, text properties and lists, `getStyledTextSegments` as in Figma, edits that keep styles, every text change on layers inside instances, layout with mixed styles, paragraphs and lists (fig-model `layoutTextNode`). |
 | Instance edits (0.3.4) | **Done; Figma import check pending** for copied slot content: `clone()` of an instance with a filled slot copies the slot content (on the internal page) and points the copy at it; an instance's own root overrides are keyed by the component's id in override paths (its library id for library copies), as in Figma-written files; a nested instance resized by its enclosing instance lays out its content again; text overridden from an enclosing instance drops the nested instance's stale text layout. |
+| New files, thumbnails and stored text (0.4.1) | **Done; Figma import checked** (compat log, 0.4.0 + `c60d61e`, `962c2dc`): `create_new_file` writes an empty design file (Figma's schema, document, "Page 1", internal page; canvas #1E1E1E); saves redraw `thumbnail.png` and its `meta.json` entries when the first page changed; text created or changed by `use_figma` gets Figma's stored glyph layout (`derivedTextData`), also inside instances, so it shows in Figma's file thumbnails. |
+| Instance layout fixes (0.4.1) | **Done; Figma import checked** (0.4.0 + `ba2675a`, `42691ba`): hugging layers around text changed in nested instances are laid out again; `layoutSizing*` on layers inside instances is stored as overrides; every sizing change of an instance is recorded as a root override with the value Figma writes, so Figma no longer reverts it to the component's sizing. |
 | Viewer Present mode | **Basic, kept but limited** (user feedback, 0.1.0): it follows click navigation, overlays and close/back, but lacks much of what makes Figma's prototype player communicate the intended UX: hotspot hints that flash on misclicks, Smart Animate and the full set of transitions (push, slide, move in/out with direction, duration and easing), hover/press/drag/key/after-delay triggers, scroll-to and preserved scroll positions, fixed/sticky layers while scrolling, overlay backgrounds and click-outside-to-close settings, device frames, variables and conditionals, keyboard navigation and focus handling. Candidates for M10, after editing features. |
 
 ## 2. Key decisions & findings
@@ -48,11 +50,11 @@ The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this 
 | Topic | Finding / decision |
 |---|---|
 | **Format** | `.fig` exports are ZIP archives containing `canvas.fig`, `meta.json`, `thumbnail.png` and `images/<sha1>`. `canvas.fig` is the `fig-kiwi` binary: an 8-byte magic, a uint32 version (**101** or **106** in the references), then length-prefixed chunks. Chunk 0 is the **kiwi schema** (raw deflate). Chunk 1 is the **message** (zstd). The message is `NODE_CHANGES`, a flat list of `nodeChanges` plus `blobs`. Details: `docs/fig-format.md`. |
-| **Schema is embedded** | Every file carries its own schema (674–675 definitions). We decode with the schema from *the file itself* and re-encode with the same schema. We never hardcode one. |
+| **Schema is embedded** | Every file carries its own schema (674–675 definitions). We decode with the schema from *the file itself* and re-encode with the same schema. We never hardcode one, except for new files (`create_new_file`), which get the schema of a Figma export (`fig-format/src/figma-schema.ts`). |
 | **Tree structure** | Nodes are flat. The parent comes from `parentIndex.guid`, and sibling order from `parentIndex.position`, a fractional-index string. Node ids are `sessionID:localID` (in URLs, `1-4`). |
 | **Hidden page** | `Internal Only Canvas` holds internal data: variables, and copies of library components. Hide it from users. |
 | **Libraries (verified)** | Figma's export **embeds copies of the library assets the file uses**. In Futurice.com UI, 735 of 818 components are library copies (`sourceLibraryKey`, `componentKey`) on the internal page. All 9,058 style references and 1,157 variable references (`assetRef.key`) are found inside the file by `key`. Paints also store their **resolved values inline**. So library styles, variables and components render and inspect normally. **Fallback** for a component that really is missing: a placeholder (dashed box with the component name and instance size), with no attempt to approximate it. Style and variable *values* still work from the inline values, and only their names may be unknown. |
-| **Text** | `textData` is the source of truth. `derivedTextData` (layout + glyph outlines) is a cache that goes stale on edit. **Unedited text is drawn from the stored glyph outlines**, so it looks exactly right even if the font isn't installed. Edited or new text is measured and drawn with installed fonts. |
+| **Text** | `textData` is the source of truth. `derivedTextData` (layout + glyph outlines) is Figma's stored layout. **Unedited text is drawn from the stored glyph outlines**, so it looks exactly right even if the font isn't installed. Edited or new text is measured with installed fonts, and Figtional stores its glyph layout (0.4.1), because Figma draws file browser thumbnails from it; Figma lays the text out again in the editor. |
 | **Fonts** | Only **fonts installed on the user's machine** are used. None are bundled. They are discovered from the standard font folders on each OS (Windows: `%WINDIR%\Fonts`, `%LOCALAPPDATA%\Microsoft\Windows\Fonts`; macOS: `/System/Library/Fonts`, `/Library/Fonts`, `~/Library/Fonts`; Linux: `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts`, `~/.fonts`), e.g. via resvg's system font loading plus a font-metadata index. Matching is by family + style (weight/italic). If a font is **missing**, it falls back to a basic default of the same kind: sans-serif (Arial / Helvetica / DejaVu Sans / Liberation Sans, whichever exists), serif, or monospace. The closest available weight is used. The file keeps the **original** `fontName` (we never rewrite it to the fallback), so Figma uses the right font after import. The viewer's inspect panel marks substituted fonts. |
 | **Privacy** | The only privacy feature is **source scoping at startup** (§4). Running locally on files you chose is the protection. No further privacy features (no image toggles, redaction, etc.). |
 | **Components** | `SYMBOL` = component, `INSTANCE` = instance with `symbolData.symbolOverrides`. Instances must be resolved (component tree + overrides). This is the hardest part of reading the format. |
@@ -97,7 +99,7 @@ Dependencies: `@modelcontextprotocol/sdk`, `kiwi-schema` (decoding; encoding use
                  viewer
 ```
 
-When saving, the image entries in the ZIP are copied as they are (without recompressing them). Only `canvas.fig` (and, optionally, `thumbnail.png`) are rewritten, which keeps writes to large files fast.
+When saving, the image entries in the ZIP are copied as they are (without recompressing them). Only `canvas.fig`, and when the first page changed `thumbnail.png` and `meta.json` (the thumbnail's size and area), are rewritten, which keeps writes to large files fast.
 
 ## 4. Access control model (the reason this project exists)
 
@@ -143,6 +145,7 @@ Tool names, parameter names, response shapes and (where practical) limits copy t
 | `create_design_system_rules` | A rules prompt generated from the file's variables, styles and components. |
 | `search_design_system` | Search components, variables and styles across the configured files only. |
 | `use_figma` | Write tool (§5.3). Registered only when at least one source is writable. |
+| `create_new_file` | An empty design file (document, "Page 1", the internal page; Figma's schema from `fig-format/src/figma-schema.ts`) written into a writable folder source; `projectId` picks the folder when there are several. FigJam and Slides: `NotSupportedInFigtional`. |
 
 ### 5.2 Figtional extras: **off by default**
 Turned on with `--extra-tools` or `"extraTools": true`, or one by one with `"extraTools": ["figtional_find_nodes", …]`. When they are on, `whoami` says so, so it's clear the session isn't a faithful Figma MCP simulation.
@@ -227,7 +230,7 @@ Reading first (M0–M7), then editing (M8).
 
 ### Resolved
 - **zstd vs. deflate for the message chunk:** moot. `node:zlib` provides zstd, so Figtional writes zstd like Figma, and Figma imports it (M4).
-- **Edited text and `derivedTextData`:** Figma recomputes text layout on import (M4 test), so Figtional removes `derivedTextData` from text it edits. Our own renderer lays out edited text with installed fonts.
+- **Edited text and `derivedTextData`:** Figma recomputes text layout in the editor (M4 test), so Figtional at first removed `derivedTextData` from text it edited. Figma's file browser thumbnails are drawn from it, though, so text without it was missing there; since 0.4.1 Figtional writes its own layout for text it creates or changes (new-file import checks).
 - **Licence:** MIT (`LICENSE`), copyright holder Joel Saarimäki (a personal project; the holder may change later).
 - **File keys after renames:** no special handling. Renames only happen when the user does them (renaming in the file manager, or a re-export saved under a new name such as `App (1).fig`). Figtional never renames files: it writes to the same name, or to the same name in `--out`. Keys always come from the current filename. An unknown key gives an error that lists the available keys, so the agent can recover with `whoami`.
 - **npm:** the package name `figtional` appears to be free, but publishing is not planned for some time (moved out of M9's must-haves).

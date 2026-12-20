@@ -24,6 +24,7 @@ import {
   multiply,
   styleWeight,
   layoutTextNode,
+  textStyles,
   type TextLayout,
   type TextRunStyle,
   textRunPath,
@@ -34,12 +35,14 @@ import {
 } from '@figtional/fig-model';
 
 export interface RenderOptions {
-  /** Draw a background behind the node (CSS colour). Default: transparent. */
+  /** Draw a background behind the node (CSS colour; 'none' for none). Default: none, or a page's background colour. */
   background?: string;
   /** Embed images (default true). Disable for faster structural renders. */
   images?: boolean;
   /** Extra space around the content, in px. */
   padding?: number;
+  /** For a page: the area to draw, in page coordinates (default: all of its content). */
+  region?: Rect;
 }
 
 export interface SvgResult {
@@ -418,9 +421,26 @@ function textXml(b: SvgBuilder, n: NodeChange): string {
   const glyphs = n.derivedTextData?.glyphs;
   const parts: string[] = [];
   if (glyphs?.length) {
+    // Truncated text keeps all its glyphs; those from truncationStartIndex on are hidden, and an
+    // ellipsis is drawn where the visible text ends.
+    const dtd = n.derivedTextData;
+    const cut: number | undefined = dtd.truncationStartIndex >= 0 ? dtd.truncationStartIndex : undefined;
+    const cutBottom = cut !== undefined && dtd.truncatedHeight >= 0 ? dtd.truncatedHeight : Infinity;
+    let ellipsis: { x: number; y: number; char: number } | undefined;
     // Group glyphs by style so each run is one <path>.
     const runs = new Map<number, string[]>();
     for (const g of glyphs) {
+      if (cut !== undefined) {
+        const hidden =
+          g.firstCharacter !== undefined ? g.firstCharacter >= cut : (g.position?.y ?? 0) > cutBottom;
+        if (hidden) continue;
+        if (g.firstCharacter !== undefined && (!ellipsis || g.firstCharacter > ellipsis.char))
+          ellipsis = {
+            x: (g.position?.x ?? 0) + (g.advance ?? 0) * (g.fontSize ?? n.fontSize ?? 12),
+            y: g.position?.y ?? 0,
+            char: g.firstCharacter,
+          };
+      }
       if (g.commandsBlob === undefined) continue; // spaces, emoji images
       const blob = b.doc.blobs[g.commandsBlob];
       if (!blob) continue;
@@ -433,7 +453,8 @@ function textXml(b: SvgBuilder, n: NodeChange): string {
         g.position?.x ?? 0,
         g.position?.y ?? 0,
       );
-      const style = charStyles[g.firstCharacter ?? 0] ?? 0;
+      // List markers have no character; Figma stores their style instead.
+      const style = g.firstCharacter !== undefined ? (charStyles[g.firstCharacter] ?? 0) : (g.styleID ?? 0);
       let list = runs.get(style);
       if (!list) runs.set(style, (list = []));
       list.push(d);
@@ -445,13 +466,29 @@ function textXml(b: SvgBuilder, n: NodeChange): string {
         `<path d="${ds.join('')}" fill="${f.fill}"${f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}/>`,
       );
     }
-    for (const deco of n.derivedTextData?.decorations ?? []) {
-      const f = fillFor(deco.styleID ?? 0);
-      if (!f) continue;
-      for (const r of deco.rects ?? []) {
+    if (ellipsis) {
+      const st = textStyles(n).styleAt(ellipsis.char);
+      const d = textRunPath('…', st, ellipsis.x, ellipsis.y);
+      const f = fillFor(charStyles[ellipsis.char] ?? 0);
+      if (d && f)
         parts.push(
-          `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(r.w)}" height="${fmt(r.h)}" fill="${f.fill}"${f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}/>`,
+          `<path d="${d}" fill="${f.fill}"${f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}/>`,
         );
+    }
+    for (const deco of n.derivedTextData?.decorations ?? []) {
+      const o = styleTable.get(deco.styleID ?? 0);
+      // A decoration colour of its own, or the text's.
+      const own = (o?.textDecorationFillPaints ?? n.textDecorationFillPaints ?? []).filter(
+        (p: any) => p.visible !== false,
+      );
+      const f = own.length
+        ? (b.paintFill(own[own.length - 1], w, h) ?? fillFor(deco.styleID ?? 0))
+        : fillFor(deco.styleID ?? 0);
+      if (!f) continue;
+      const style = o?.textDecorationStyle ?? n.textDecorationStyle ?? 'SOLID';
+      for (const r of deco.rects ?? []) {
+        if (r.y > cutBottom) continue;
+        parts.push(...decorationShapes(style, r.x, r.y, r.w, r.h, f));
       }
     }
     return parts.join('');
@@ -570,7 +607,20 @@ function decorationXml(
       : baseline - st.size * 0.3;
   const paints = (pick('textDecorationFillPaints') ?? []).filter((p: any) => p.visible !== false);
   const f = paints.length ? (b.paintFill(paints[paints.length - 1], w, h) ?? textFill) : textFill;
-  const style = pick('textDecorationStyle') ?? 'SOLID';
+  return decorationShapes(pick('textDecorationStyle') ?? 'SOLID', x, y, width, t, f, attrs);
+}
+
+/** An underline or strikethrough at x, y (its top), `width` long and `t` thick, in its style. */
+function decorationShapes(
+  style: string,
+  x: number,
+  y: number,
+  width: number,
+  t: number,
+  f: { fill: string; opacity: number } | undefined,
+  attrs: (f: { fill: string; opacity: number } | undefined) => string = (p) =>
+    `fill="${p?.fill ?? '#000'}"${p && p.opacity < 1 ? ` fill-opacity="${fmt(p.opacity)}"` : ''}`,
+): string[] {
   if (style === 'DOTTED') {
     const out: string[] = [];
     for (let dx = 0; dx < width; dx += 2 * t)
@@ -786,17 +836,30 @@ function renderNodeInner(b: SvgBuilder, node: SceneNode, transform: Matrix): str
     if (n.type === 'BOOLEAN_OPERATION' && !(n.fillGeometry ?? []).length) inner.push(booleanPaint(b, n));
     // Boolean operation children are operands, already merged into its geometry.
     if (n.type !== 'BOOLEAN_OPERATION') {
-      const kids = renderChildren(b, node, clipsContent(n) ? node.absoluteBoundingBox : undefined);
-      if (kids) {
-        if (clipsContent(n)) {
-          const shapes = shapePaths(b, { ...n, fillGeometry: n.fillGeometry });
-          if (shapes.length) {
-            const id = b.id('c');
-            b.def(`<clipPath id="${id}">${shapes.map((s) => `<path d="${s.d}"/>`).join('')}</clipPath>`);
-            inner.push(`<g clip-path="url(#${id})">${kids}</g>`);
-          } else inner.push(kids);
-        } else inner.push(kids);
-      }
+      const clip = clipsContent(n) ? node.absoluteBoundingBox : undefined;
+      const parts = renderChildParts(b, node, clip);
+      const shapes = clip && parts.length ? shapePaths(b, { ...n, fillGeometry: n.fillGeometry }) : [];
+      if (shapes.length) {
+        const id = b.id('c');
+        b.def(`<clipPath id="${id}">${shapes.map((s) => `<path d="${s.d}"/>`).join('')}</clipPath>`);
+        // Children that reach outside the frame each get a clip group of their own (drawn the same):
+        // resvg panics, aborting the process, when one layer holds content far outside the canvas
+        // together with a nested layer (clip, mask, opacity) far from that content.
+        let run: string[] = [];
+        const flush = () => {
+          if (run.length) inner.push(`<g clip-path="url(#${id})">${run.join('')}</g>`);
+          run = [];
+        };
+        for (const p of parts) {
+          if (!p.overflows) {
+            run.push(p.xml);
+            continue;
+          }
+          flush();
+          inner.push(`<g clip-path="url(#${id})">${p.xml}</g>`);
+        }
+        flush();
+      } else inner.push(parts.map((p) => p.xml).join(''));
     }
   }
 
@@ -813,19 +876,33 @@ function renderNodeInner(b: SvgBuilder, node: SceneNode, transform: Matrix): str
   return `<g${attrs.length ? ' ' + attrs.join(' ') : ''}>${body}</g>`;
 }
 
-/** Children in order, applying masks (a `mask: true` layer masks the siblings above it). */
+/** A node's children drawn in order, applying masks (see renderChildParts). */
+function renderChildren(b: SvgBuilder, node: SceneNode): string {
+  return renderChildParts(b, node)
+    .map((p) => p.xml)
+    .join('');
+}
+
 /**
- * Draws a node's children. With `clip` (a clipping frame's absolute bounds), children whose drawn
- * area misses it are left out: they would be invisible anyway, and resvg panics (aborting the
- * process) on a clip group whose content lies entirely outside the clip.
+ * Draws a node's children in order, applying masks (a `mask: true` layer masks the siblings above
+ * it). With `clip` (a clipping frame's absolute bounds), children whose drawn area misses it are
+ * left out: they would be invisible anyway, and resvg panics (aborting the process) on a clip group
+ * whose content lies entirely outside the clip. The others are marked when they reach outside it.
  */
-function renderChildren(b: SvgBuilder, node: SceneNode, clip?: Rect): string {
-  const out: string[] = [];
+function renderChildParts(
+  b: SvgBuilder,
+  node: SceneNode,
+  clip?: Rect,
+): { xml: string; overflows: boolean }[] {
+  const out: { xml: string; overflows: boolean }[] = [];
   let maskId: string | undefined;
   let masked: string[] = [];
+  let maskedOverflows = false;
   const flush = () => {
-    if (maskId && masked.length) out.push(`<g mask="url(#${maskId})">${masked.join('')}</g>`);
+    if (maskId && masked.length)
+      out.push({ xml: `<g mask="url(#${maskId})">${masked.join('')}</g>`, overflows: maskedOverflows });
     masked = [];
+    maskedOverflows = false;
   };
   for (const c of node.children) {
     if (c.data.mask && c.visible) {
@@ -840,6 +917,7 @@ function renderChildren(b: SvgBuilder, node: SceneNode, clip?: Rect): string {
       );
       continue;
     }
+    let overflows = false;
     if (clip && c.visible) {
       const r = renderBounds(c);
       const m = 1 + (c.data.strokeWeight ?? 0);
@@ -850,13 +928,21 @@ function renderChildren(b: SvgBuilder, node: SceneNode, clip?: Rect): string {
         r.y + r.height + m <= clip.y
       )
         continue;
+      overflows =
+        r.x - m < clip.x ||
+        r.y - m < clip.y ||
+        r.x + r.width + m > clip.x + clip.width ||
+        r.y + r.height + m > clip.y + clip.height;
     }
     const xml = renderNode(b, c, c.relativeTransform);
-    if (maskId) masked.push(xml);
-    else out.push(xml);
+    if (!xml) continue;
+    if (maskId) {
+      masked.push(xml);
+      maskedOverflows ||= overflows;
+    } else out.push({ xml, overflows });
   }
   flush();
-  return out.join('');
+  return out;
 }
 
 /** Approximate extent of what gets drawn, in page coordinates (like Figma's export bounds). */
@@ -895,14 +981,16 @@ export function renderSvg(doc: FigDocument, node: SceneNode, opts: RenderOptions
   let bounds: Rect;
   if (node.figType === 'CANVAS' || node.figType === 'DOCUMENT') {
     const kids = node.children.filter((c) => c.visible);
-    const rects = kids.map(renderBounds);
+    const rects = kids.map(renderBounds).filter((r) => [r.x, r.y, r.width, r.height].every(Number.isFinite));
     const x0 = Math.min(...rects.map((r) => r.x), 0);
     const y0 = Math.min(...rects.map((r) => r.y), 0);
     const x1 = Math.max(...rects.map((r) => r.x + r.width), x0 + 1);
     const y1 = Math.max(...rects.map((r) => r.y + r.height), y0 + 1);
-    bounds = rects.length
-      ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
-      : { x: 0, y: 0, width: 1, height: 1 };
+    bounds =
+      opts.region ??
+      (rects.length
+        ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+        : { x: 0, y: 0, width: 1, height: 1 });
     content = renderChildren(b, node);
     if (!opts.background && node.figType === 'CANVAS' && node.data.backgroundColor) {
       opts = { ...opts, background: rgb(node.data.backgroundColor) };

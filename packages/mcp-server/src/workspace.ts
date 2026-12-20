@@ -3,7 +3,7 @@
  * Sources are single files or folders. Folder contents are re-scanned on use, and every path is
  * resolved with realpath and checked to stay inside its folder.
  */
-import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { FigArchive } from '@figtional/fig-format';
 import { FigDocument } from '@figtional/fig-model';
@@ -199,6 +199,59 @@ export class Workspace {
       });
     }
     return entries.sort((a, b) => a.key.localeCompare(b.key));
+  }
+
+  /** Folders where new files can be created: the writable folder sources (real paths). */
+  writableFolders(): string[] {
+    return this.options.sources
+      .filter((s) => 'dir' in s && this.isWritable(s))
+      .map((s) => resolve(this.cwd, (s as { dir: string }).dir))
+      .filter((p) => existsSync(p))
+      .map((p) => realpathSync(p));
+  }
+
+  /**
+   * Writes a new file into a writable folder source (`folder`, or the only one) and returns its
+   * entry. The file is named after `name`, made safe for file systems, with " (2)" etc. added
+   * when the name is taken; existing files are never replaced.
+   */
+  createFile(name: string, bytes: Uint8Array, folder?: string): FileEntry {
+    const folders = this.writableFolders();
+    if (!folders.length)
+      throw new Error(
+        'No writable folder in this Figtional session: new files are created in a folder source started with --writable (or "writable": true in the config).',
+      );
+    let dir: string;
+    if (folder !== undefined && folder.trim() !== '') {
+      const want = resolve(this.cwd, folder.trim());
+      const hit = folders.find(
+        (f) => f === want || (existsSync(want) && f === realpathSync(want)) || basename(f) === folder.trim(),
+      );
+      if (!hit)
+        throw new Error(
+          `"${folder}" is not a writable folder of this session. Writable folders: ${folders.join(', ')}.`,
+        );
+      dir = hit;
+    } else if (folders.length === 1) {
+      dir = folders[0]!;
+    } else {
+      throw new Error(
+        `This session has several writable folders; pass one as projectId: ${folders.join(', ')}.`,
+      );
+    }
+    const stem =
+      name
+        .replace(/[<>:"/\\|?*]/g, '-')
+        .replace(/\p{Cc}/gu, '-')
+        .replace(/^[\s.]+|[\s.]+$/g, '')
+        .slice(0, 120) || 'Untitled';
+    let path = join(dir, `${stem}.fig`);
+    for (let i = 2; existsSync(path); i++) path = join(dir, `${stem} (${i}).fig`);
+    writeFileSync(path, bytes, { flag: 'wx' });
+    const real = realpathSync(path);
+    const entry = this.listFiles().find((f) => f.path === real);
+    if (!entry) throw new Error(`Created ${real}, but it isn't in this session's scope.`);
+    return entry;
   }
 
   /** Warnings about the scope (e.g. key collisions), for startup logs. */

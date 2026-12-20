@@ -81,6 +81,7 @@ describe('reference documents', () => {
       '2:7 Auto layout · Mobile',
       '2:12 Collaborate · Mobile',
       '2:17 Explore · Tablet',
+      '5:2 Thumbnail',
     ]);
   });
 

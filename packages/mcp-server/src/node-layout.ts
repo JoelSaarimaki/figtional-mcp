@@ -38,11 +38,7 @@ export function layoutMembers(rt: PluginRuntime) {
     set primaryAxisSizingMode(v: string) {
       this.requireFrame('primaryAxisSizingMode');
       if (v !== 'FIXED' && v !== 'AUTO') throw new Error(`Expected 'FIXED' | 'AUTO', received '${v}'`);
-      if (v === 'FIXED') editRaw(this.id, { stackPrimarySizing: 'FIXED' });
-      else {
-        delete session.raw(this.id).stackPrimarySizing;
-        session.markDirty(this.id);
-      }
+      editRaw(this.id, { stackPrimarySizing: v === 'FIXED' ? 'FIXED' : undefined });
     }
     get counterAxisSizingMode() {
       this.requireFrame('counterAxisSizingMode');
@@ -52,11 +48,7 @@ export function layoutMembers(rt: PluginRuntime) {
     set counterAxisSizingMode(v: string) {
       this.requireFrame('counterAxisSizingMode');
       if (v !== 'FIXED' && v !== 'AUTO') throw new Error(`Expected 'FIXED' | 'AUTO', received '${v}'`);
-      if (v === 'AUTO') editRaw(this.id, { stackCounterSizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE' });
-      else {
-        delete session.raw(this.id).stackCounterSizing;
-        session.markDirty(this.id);
-      }
+      editRaw(this.id, { stackCounterSizing: v === 'AUTO' ? 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE' : undefined });
     }
     get itemSpacing() {
       this.requireFrame('itemSpacing');
@@ -235,13 +227,16 @@ export function layoutMembers(rt: PluginRuntime) {
             v === 'HUG' ? 'WIDTH_AND_HEIGHT' : cur === 'WIDTH_AND_HEIGHT' ? 'HEIGHT' : cur;
         else fields.textAutoResize = v === 'HUG' ? (cur === 'WIDTH_AND_HEIGHT' ? cur : 'HEIGHT') : 'NONE';
       }
-      const raw = session.raw(this.id);
-      for (const [k, val] of Object.entries(fields)) {
-        if (val === undefined) delete raw[k];
-        else raw[k] = val;
+      if (s.isInstanceSublayer) {
+        // An override can't leave a field out (the component's value would show through): store
+        // hugging and fixed sizing explicitly.
+        if ('stackPrimarySizing' in fields) fields.stackPrimarySizing ??= 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE';
+        if ('stackCounterSizing' in fields) fields.stackCounterSizing ??= 'FIXED';
+        editRaw(this.id, fields, { text: d.type === 'TEXT' });
+        return;
       }
-      if (d.type === 'TEXT') session.markText(this.id);
-      else session.markDirty(this.id);
+      // An undefined value removes the field; on an instance it is recorded as an override.
+      editRaw(this.id, fields, { text: d.type === 'TEXT' });
     }
     get layoutSizingHorizontal() {
       return this.sizing(true);

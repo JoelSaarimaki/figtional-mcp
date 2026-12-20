@@ -287,6 +287,50 @@ describe('text inside instances', () => {
     expect(doc.getNodeById(o.label)!.data.textAlignHorizontal ?? 'LEFT').toBe('LEFT');
   });
 
+  it('resizes hugging layers around text changed inside a nested instance', async () => {
+    const r = await run(`
+      const inner = figma.createComponent(); inner.layoutMode = 'HORIZONTAL';
+      inner.primaryAxisSizingMode = 'AUTO'; inner.counterAxisSizingMode = 'AUTO';
+      const t = figma.createText(); t.characters = 'ab'; inner.appendChild(t);
+      const outer = figma.createComponent(); outer.layoutMode = 'VERTICAL';
+      outer.primaryAxisSizingMode = 'AUTO'; outer.counterAxisSizingMode = 'AUTO';
+      const wrap = figma.createFrame(); wrap.name = 'Wrap'; wrap.layoutMode = 'HORIZONTAL';
+      wrap.primaryAxisSizingMode = 'AUTO'; wrap.counterAxisSizingMode = 'AUTO';
+      outer.appendChild(wrap); wrap.appendChild(inner.createInstance());
+      const i = outer.createInstance(); i.y = 200;
+      const before = i.width;
+      const sub = i.findOne(n => n.type === 'TEXT');
+      sub.characters = 'a much longer text than before';
+      return { id: i.id, before, text: sub.width,
+        widths: [i.width, i.findOne(n => n.name === 'Wrap').width, i.findOne(n => n.type === 'INSTANCE').width] };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const o = r.json();
+    expect(o.text).toBeGreaterThan(o.before);
+    // Every hugging layer up to the instance takes the new text width, as in Figma.
+    expect(o.widths).toEqual([o.text, o.text, o.text]);
+    expect(reload().getNodeById(o.id)!.width).toBe(o.text);
+  });
+
+  it('sets fill and hug sizing on a layer inside an instance', async () => {
+    const r = await run(`
+      const c = figma.createComponent(); c.layoutMode = 'VERTICAL';
+      c.primaryAxisSizingMode = 'AUTO'; c.counterAxisSizingMode = 'FIXED'; c.resize(200, 50);
+      const row = figma.createFrame(); row.name = 'Row'; row.resize(150, 20); c.appendChild(row);
+      const i = c.createInstance(); i.y = 200;
+      const sub = i.findOne(n => n.name === 'Row');
+      sub.layoutSizingHorizontal = 'FILL';
+      return { row: row.id, sub: sub.id, got: [sub.layoutSizingHorizontal, sub.width], main: [row.layoutSizingHorizontal, row.width] };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const o = r.json();
+    expect(o.got).toEqual(['FILL', 200]);
+    expect(o.main).toEqual(['FIXED', 150]);
+    const doc = reload();
+    expect(doc.getNodeById(o.sub)!.data.stackChildAlignSelf).toBe('STRETCH');
+    expect(doc.getNodeById(o.row)!.data.stackChildAlignSelf ?? 'AUTO').toBe('AUTO');
+  });
+
   it("drops the component's stored glyph layout when an override restyles the text", async () => {
     const r = await run(`${COMPONENT}
       sub.textAlignHorizontal = 'RIGHT';

@@ -169,6 +169,36 @@ describe('instance roots', () => {
     expect(entry.size).toEqual({ x: 80, y: 30 });
   });
 
+  it('record every change of their sizing as an override, with the value Figma stores', async () => {
+    // Figma lays an instance out from its component and its overrides: a sizing change kept only
+    // on the instance falls back to the component's (e.g. a fixed width back to hug).
+    const r = await run(`${TWO}
+      const fixed = figma.createComponent(); fixed.layoutMode = 'HORIZONTAL'; fixed.resize(50, 30);
+      const a = on.createInstance(); a.layoutSizingHorizontal = 'FIXED'; a.resize(80, 30);
+      const b = on.createInstance(); b.counterAxisSizingMode = 'FIXED';
+      const c = fixed.createInstance(); c.primaryAxisSizingMode = 'AUTO';
+      const d = fixed.createInstance(); d.layoutSizingHorizontal = 'HUG';
+      return [a.id, b.id, c.id, d.id];
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const doc = reload();
+    const self = (id: string) => {
+      const n = doc.getNodeById(id)!.data;
+      return n.symbolData.symbolOverrides.find(
+        (o: any) => guidToString(o.guidPath.guids[0]) === guidToString(n.symbolData.symbolID),
+      );
+    };
+    const [a, b, c, d] = r.json();
+    expect(self(a)).toMatchObject({
+      stackPrimarySizing: 'FIXED',
+      stackCounterSizing: 'FIXED',
+      size: { x: 80, y: 30 },
+    });
+    expect(self(b)).toMatchObject({ stackCounterSizing: 'FIXED' });
+    expect(self(c)).toMatchObject({ stackPrimarySizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE' });
+    expect(self(d)).toMatchObject({ stackPrimarySizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE' });
+  });
+
   it("take the new component's root on swapComponent and instance swap", async () => {
     const r = await run(`${TWO}
       const i = on.createInstance();

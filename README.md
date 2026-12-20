@@ -12,7 +12,7 @@ It also includes a read-only **web viewer** that shows `.fig` files the way Figm
 
 ![The Figtional viewer showing the "Responsive example" file: layer tree on the left, four mobile and tablet screens on the canvas with one card selected, and the inspect panel with its auto layout, fill and prototype settings on the right](docs/images/viewer.png)
 
-> **Status:** version 0.4.0, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
+> **Status:** version 0.4.1, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
 
 ## Contents
 
@@ -33,7 +33,7 @@ It also includes a read-only **web viewer** that shows `.fig` files the way Figm
 
 ## Features
 
-- **Figma-compatible MCP tools**: `whoami`, `get_metadata`, `get_design_context` (React + Tailwind or HTML/CSS), `get_screenshot`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map`, `create_design_system_rules` and `use_figma`, with the same names and parameters as the official Figma MCP server, so existing prompts and Figma's own agent skills keep working.
+- **Figma-compatible MCP tools**: `whoami`, `get_metadata`, `get_design_context` (React + Tailwind or HTML/CSS), `get_screenshot`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map`, `create_design_system_rules`, `use_figma` and `create_new_file`, with the same names and parameters as the official Figma MCP server, so existing prompts and Figma's own agent skills keep working.
 - **Editing** through Figma's Plugin API (`use_figma`): frames, auto layout, shapes, text, pages, variables and modes, styles, images, SVG icons and vectors, components with properties and variants. Changes are saved straight to the `.fig` file, which you can import back into Figma.
 - **Explicit scope**: one file, a list of files, or a folder of `.fig` files. Nothing else is visible to the agent, and files are read-only unless you allow edits.
 - **Library support**: library components, styles and variables that Figma embeds in the export work normally.
@@ -219,6 +219,7 @@ figtional mcp --extra-tools ./designs/                   # also enable Figtional
 
 - **Scope.** Nothing outside the given files and folders is reachable. Folder contents are checked on every use, so `.fig` files added later appear automatically. Symlinks pointing out of the folder are ignored.
 - **Read-only by default.** `--writable` allows `use_figma` edits. Each saved edit keeps the previous version as `<file>.fig.bak`, or use `--out <dir>` to leave the originals untouched.
+- **New files.** `create_new_file` creates an empty design file in a writable folder (`figtional mcp --writable ./designs/`), named after `fileName` (with " (2)" etc. when the name is taken). With several writable folders, pass the folder as `projectId`. Only design files can be created; FigJam and Slides can't. New files use Figma's current default canvas colour, #1E1E1E.
 - **File keys.** A file's key is its file name as a slug (`My App.fig` → `my-app`). Files from subfolders get the folder in the key with `--` (`archive--old-landing`).
 - **Extra tools.** `--extra-tools` (or `--extra-tools=figtional_find_nodes,…`) adds Figtional-only tools: `figtional_list_files`, `figtional_list_pages`, `figtional_find_nodes`, `figtional_get_node_json`. They're off by default so the tool set matches Figma MCP's.
 - **Assets.** `get_design_context` serves the images and vector exports it references from a local asset server on `http://localhost:3845` (or a free port), as Figma's desktop MCP server did. It only serves assets from files in scope.
@@ -253,9 +254,9 @@ card.appendChild(title);
 return { id: card.id };
 ```
 
-- **Saved immediately.** Each successful call is saved to the file (or to `--out`), as Figma applies edits live.
+- **Saved immediately.** Each successful call is saved to the file (or to `--out`), as Figma applies edits live. When the first page changed, the file's thumbnail is redrawn as Figma draws it, so the file shows the right preview when you import it into Figma.
 - **All or nothing.** A call that throws changes nothing. (Figma can leave partial edits behind; Figtional doesn't.)
-- **Laid out like Figma.** Text is measured with your installed fonts and auto layout is recalculated immediately, so sizes read in the same script, screenshots and the viewer show the result. Figma recalculates text layout itself when you import the file.
+- **Laid out like Figma.** Text is measured with your installed fonts and auto layout is recalculated immediately, so sizes read in the same script, screenshots and the viewer show the result. Edited text is stored with its glyph outlines, as Figma stores text, so it also shows in Figma's file thumbnails; Figma recalculates text layout itself when you open the imported file.
 - **Supported:**
   - frames, auto layout and layout sizing,
   - rectangles, ellipses (with arcs and rings), lines, polygons and stars,
@@ -310,7 +311,7 @@ figtional help <command>          # help for one command (or: figtional <command
 - **Rendering.** Screenshots and the viewer are visually faithful but not pixel-identical to Figma. Background blur isn't drawn, angular/diamond gradients are approximated, and `cornerRadius` on vector paths rounds only corners between straight segments.
 - **Layers inside instances** can be resized and restyled, but not moved or rotated (`x`, `y`, `rotation` throw `NotSupportedInFigtional`). Figma keeps their positions as derived layout, not as overrides, and Figtional computes those positions from constraints and auto layout.
 - **Component slots** are drawn with the content an instance puts in them (screenshots, viewer, `get_design_context`), but the Plugin API doesn't model them yet: a slot is a `FRAME`, not a `SLOT` node, `componentPropertyDefinitions` and `componentProperties` leave `SLOT` properties out, and slot properties can't be created or changed. `clone()` gives the copy its own copy of the slot content, as Figma does.
-- **Fonts.** Text that hasn't been edited is drawn exactly as Figma laid it out. Edited or new text uses **fonts installed on your machine**. If a font is missing, Figtional falls back to a basic font for measuring and display, but the file keeps the original font, so Figma shows it correctly after import. Because the fallback has different widths, sizes of edited text (and auto layout around it) can differ by a few pixels in Figma; `use_figma` and the screenshot tools add a "Figtional limitation" note whenever this happened.
+- **Fonts.** Text that hasn't been edited is drawn exactly as Figma laid it out. Edited or new text uses **fonts installed on your machine**. If a font is missing, Figtional falls back to a basic font for measuring and display, but the file keeps the original font, so Figma shows it correctly after import. Because the fallback has different widths, sizes of edited text (and auto layout around it) can differ by a few pixels in Figma; `use_figma` and the screenshot tools add a "Figtional limitation" note whenever this happened. The glyphs Figtional stores for Figma's file thumbnails then come from the fallback font too, until Figma redraws the thumbnail.
 - **Present mode is basic.** It follows clicks, overlays and back/close, but lacks Smart Animate, most transitions, other triggers and Figma's hotspot hints.
 - **What a `.fig` export leaves out.** "Save local copy" saves the file's design content, not its life in Figma's cloud. Not in the export, so Figtional can't show or edit them:
   - comments and their threads,
@@ -330,7 +331,7 @@ figtional help <command>          # help for one command (or: figtional <command
 A `.fig` export is a ZIP archive containing `canvas.fig` (Figma's binary **fig-kiwi** document), `meta.json`, `thumbnail.png` and an `images/` folder.
 
 - **Reading.** Figtional decodes `canvas.fig` with the schema embedded in the file itself and builds a document tree, resolving components, instances, styles and variables.
-- **Writing.** It re-encodes the document with the same schema, so files round-trip byte for byte and import cleanly into Figma.
+- **Writing.** It re-encodes the document with the same schema, so files round-trip byte for byte and import cleanly into Figma. New files (`create_new_file`) get the schema of a Figma export that Figtional carries.
 
 What's known about the format is in [docs/fig-format.md](docs/fig-format.md), and the design is in [PLAN.md](PLAN.md).
 

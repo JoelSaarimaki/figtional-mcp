@@ -29,13 +29,16 @@ import { IDENTITY, multiply, transformedBounds } from './matrix.js';
 import { keyBetween, spreadKeys } from './fractional-index.js';
 import { type TextLayout, layoutHeight, layoutTextNode } from './text-layout.js';
 import { computeLayout, placeInBox, stackProps } from './layout.js';
+import { placeText } from './text-glyphs.js';
 import { constrainChild, sizeChanged } from './constraints.js';
 
 export class EditSession {
   readonly sessionID: number;
   private nextLocal = 1;
-  /** Ids of nodes whose content or size changed (for re-layout). */
+  /** Ids of nodes whose content or size changed (for re-layout; emptied by each commit). */
   readonly dirty = new Set<string>();
+  /** Ids of every node changed in this session (never emptied, unlike `dirty`). */
+  readonly touched = new Set<string>();
   /** Text nodes whose text or typography changed (re-measured on commit). */
   readonly dirtyText = new Set<string>();
   /**
@@ -242,6 +245,7 @@ export class EditSession {
   /** Records that a node's content/size changed. */
   markDirty(id: string): void {
     this.dirty.add(id);
+    this.touched.add(id);
     this.changed = true;
     // Expanded instance content and cached children may depend on what changed.
     this.doc.invalidateScenes();
@@ -377,6 +381,15 @@ export class EditSession {
         const s = this.doc.getNodeById(id);
         if (!s) continue;
         dirtyScene.add(s);
+        // An edit through an instance's overrides can change any layer inside it, also inside
+        // nested instances: lay them all out again, or hugging layers keep their stored sizes.
+        if (s.figType === 'INSTANCE' || s.isInstanceSublayer) {
+          const stack = [...s.children];
+          for (let c = stack.pop(); c; c = stack.pop()) {
+            dirtyScene.add(c);
+            stack.push(...c.children);
+          }
+        }
         let top = s;
         while (top.parent && top.parent.figType !== 'CANVAS' && top.parent.figType !== 'DOCUMENT')
           top = top.parent;
@@ -454,9 +467,79 @@ export class EditSession {
         this.invalidateGeometry(set);
       }
     }
+    this.writeTextLayouts();
     this.doc.reindex();
     this.dirty.clear();
     this.dirtyText.clear();
+  }
+
+  /** Blob index of each glyph outline written in this session (see writeTextLayouts). */
+  private readonly glyphBlobs = new Map<string, number>();
+
+  /** Figma's stored layout (derivedTextData) for a text node, from placeText. */
+  private derivedText(n: NodeChange): Record<string, unknown> | undefined {
+    const p = placeText(n);
+    if (!p) return undefined;
+    const glyphs = p.glyphs.map((g) => {
+      let blob = this.glyphBlobs.get(g.key);
+      if (blob === undefined) {
+        blob = this.addBlob(encodePathCommands(g.path));
+        this.glyphBlobs.set(g.key, blob);
+      }
+      return {
+        commandsBlob: blob,
+        position: { x: g.x, y: g.y },
+        ...(g.firstCharacter === undefined ? { styleID: g.styleID ?? 0 } : {}),
+        fontSize: g.fontSize,
+        ...(g.firstCharacter !== undefined ? { firstCharacter: g.firstCharacter } : {}),
+        advance: g.advance,
+        rotation: 0,
+      };
+    });
+    return {
+      layoutSize: p.layoutSize,
+      baselines: p.baselines,
+      glyphs,
+      fontMetaData: p.fontMetaData,
+      truncationStartIndex: p.truncationStartIndex,
+      truncatedHeight: p.truncatedHeight,
+      derivedLines: p.derivedLines,
+      ...(p.decorations.length ? { decorations: p.decorations } : {}),
+      logicalIndexToCharacterOffsetMap: p.logicalIndexToCharacterOffsetMap,
+    };
+  }
+
+  /**
+   * Writes Figma's stored text layout for text that has none because it was created or changed
+   * here: glyph outlines at their positions, as Figma stores them. Figma lays text out again in
+   * the editor, but its file browser thumbnails are drawn from these glyphs. Text inside edited
+   * instances gets it in the instance's derived data, as in Figma.
+   */
+  private writeTextLayouts(): void {
+    // Files whose schema has no such field (Figtional's small test files) get none.
+    const nodeChange = this.doc.canvas.schema.definitions.find((d) => d.name === 'NodeChange');
+    if (!nodeChange?.fields.some((f) => f.name === 'derivedTextData')) return;
+    for (const n of this.doc.message.nodeChanges) {
+      if (n.type !== 'TEXT' || n.derivedTextData || !n.textData?.characters) continue;
+      const d = this.derivedText(n);
+      if (d) n.derivedTextData = d;
+    }
+    const roots = new Set<SceneNode>();
+    for (const id of this.dirty) {
+      const s = this.doc.getNodeById(id);
+      if (s?.instanceContext) roots.add(s.instanceContext.root);
+      else if (s?.figType === 'INSTANCE') roots.add(s);
+    }
+    const pending: [SceneNode, Record<string, unknown>][] = [];
+    for (const root of roots) {
+      root.walk((s) => {
+        if (s.figType !== 'TEXT' || !s.isInstanceSublayer || s.data.derivedTextData) return;
+        if (!s.data.textData?.characters) return;
+        const d = this.derivedText(s.data);
+        if (d) pending.push([s, d]);
+      });
+    }
+    for (const [s, d] of pending) this.setDerived(s, { derivedTextData: d });
   }
 
   /**

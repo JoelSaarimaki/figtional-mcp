@@ -14,3 +14,4 @@ export * from './svg-import.js';
 export * from './outline.js';
 export * from './constraints.js';
 export * from './rescale.js';
+export * from './text-glyphs.js';

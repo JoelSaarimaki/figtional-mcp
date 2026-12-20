@@ -6,6 +6,22 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.1]
+
+### Added
+
+- `create_new_file`, as in Figma MCP: creates an empty design file in a writable folder of the session and returns its file key, ready for `use_figma` and the other tools. Get `planKey` from `whoami`; with several writable folders, `projectId` names the folder. FigJam and Slides files aren't supported. New files, and pages made with `figma.createPage()`, have Figma's current default canvas colour, #1E1E1E.
+- Text created or changed by `use_figma` is stored with its laid-out glyphs, as Figma stores text. Figma lays text out again in the editor, but draws file browser thumbnails from the stored glyphs, so this text was missing from thumbnails after an import.
+- Files saved by `use_figma` get a new thumbnail when the first page changed, drawn as Figma draws export thumbnails, so an imported file no longer shows its old preview until Figma updates it.
+
+### Fixed
+
+- `use_figma`: an instance's change to hug or fixed sizing (`layoutSizingHorizontal`/`Vertical`, `primaryAxisSizingMode`, `counterAxisSizingMode`, and the fixed height `resize()` gives) is recorded as an override, as Figma records it. Only the instance's own value changed, and Figma went back to the component's sizing when it laid the instance out again, for example shrinking a fixed-width instance to hug its content once it was selected. Sizing written by versions before 0.4.0 isn't repaired when a file is opened; setting it again with this version records it.
+- Screenshots, the viewer and thumbnails no longer crash the server on some frames whose content reaches far outside them. The PNG renderer aborted the whole process there; Figtional now draws such content so that it doesn't.
+- Groups that Figma stored without a valid size got no bounds, so pages containing them couldn't be rendered. Their size is now taken from their children, as in Figma.
+- `use_figma`: after a text change inside a nested instance (an instance inside an instance), the hugging layers around it kept their old size. Every layer inside an edited instance is now laid out again.
+- `use_figma`: setting `layoutSizingHorizontal`/`layoutSizingVertical` on a layer inside an instance failed with "The node with id … does not exist". Fill, hug and fixed sizing are stored as overrides, as Figma does.
+
 ## [0.4.0]
 
 ### Added
@@ -196,7 +212,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...development
+[0.4.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.2...v0.3.3

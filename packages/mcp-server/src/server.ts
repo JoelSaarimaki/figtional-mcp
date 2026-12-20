@@ -1,9 +1,15 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { guidToString } from '@figtional/fig-format';
 import {
-  type FigDocument,
+  FigArchive,
+  blankFigFile,
+  encodeCanvas,
+  guidToString,
+  writeFigArchiveToBytes,
+} from '@figtional/fig-format';
+import {
+  FigDocument,
   type SceneNode,
   collectionInfo,
   normalizeNodeId,
@@ -21,6 +27,7 @@ import { codeTarget, designContextText } from './design-context.js';
 import { runUseFigma } from './use-figma.js';
 import { fontFallbacksIn, renderPng } from '@figtional/fig-render';
 import { drawnFontNote } from './font-notes.js';
+import { thumbnailUpdate } from './thumbnails.js';
 import { type FileEntry, FileNotAvailableError, type Workspace, parseFigmaUrl } from './workspace.js';
 
 export const SERVER_NAME = 'figtional';
@@ -55,6 +62,13 @@ export function notSupported(what: string, detail = ''): ToolError {
     `NotSupportedInFigtional: ${what}. This is a limitation of Figtional (the local Figma MCP stand-in), not of Figma MCP.${detail ? ' ' + detail : ''}`,
   );
 }
+
+/** The plan whoami reports; create_new_file accepts only this one. */
+const LOCAL_PLAN_KEY = 'figtional::local';
+
+/** A figma.com URL for a file (Figtional resolves its file key; the rest is cosmetic). */
+const fileUrl = (f: FileEntry) =>
+  `https://www.figma.com/design/${f.key}/${encodeURIComponent(f.name.replace(/\s+/g, '-'))}`;
 
 const text = (s: string): CallToolResult => ({ content: [{ type: 'text', text: s }] });
 const json = (v: unknown): CallToolResult => text(JSON.stringify(v, null, 2));
@@ -148,7 +162,7 @@ export function createServer(workspace: Workspace, options: ServerOptions = {}):
           email: 'local@figtional.invalid',
           plans: [
             {
-              key: 'figtional::local',
+              key: LOCAL_PLAN_KEY,
               name: 'Figtional (local files)',
               tier: 'local',
               specs_enabled: false,
@@ -162,7 +176,7 @@ export function createServer(workspace: Workspace, options: ServerOptions = {}):
               fileKey: f.key,
               name: f.name,
               writable: f.writable,
-              url: `https://www.figma.com/design/${f.key}/${encodeURIComponent(f.name.replace(/\s+/g, '-'))}`,
+              url: fileUrl(f),
             })),
             extraToolsEnabled: [...extras],
           },
@@ -382,6 +396,62 @@ export function createServer(workspace: Workspace, options: ServerOptions = {}):
         }
         for (const note of r.notes ?? []) content.push({ type: 'text', text: note });
         return r.ok ? { content } : { isError: true, content };
+      }),
+  );
+
+  // -------------------------------------------------------- create_new_file
+  server.registerTool(
+    'create_new_file',
+    {
+      title: 'Create new file',
+      description:
+        'Create a new, empty file and return its file key, for use with use_figma and the other tools. Get planKey from whoami. In Figtional, new files are design files written as .fig files into a writable folder of the session.',
+      inputSchema: {
+        fileName: z.string().describe('Name of the new file.'),
+        planKey: z
+          .string()
+          .describe('Key of the plan to create the file in, from whoami (e.g. "team::1234567890").'),
+        editorType: z
+          .enum(['design', 'figjam', 'slides'])
+          .describe(
+            'Kind of file: "design" (Figma Design), "figjam" (FigJam board) or "slides" (Figma Slides).',
+          ),
+        projectId: z
+          .string()
+          .optional()
+          .describe(
+            'Project to create the file in (default: the drafts). In Figtional: a writable folder of the session (its path, or folder name), needed when there are several.',
+          ),
+      },
+    },
+    ({ fileName, planKey, editorType, projectId }) =>
+      run(() => {
+        if (planKey !== LOCAL_PLAN_KEY)
+          throw new ToolError(
+            `Unknown planKey "${planKey}". Use a plan key from whoami: "${LOCAL_PLAN_KEY}".`,
+          );
+        if (editorType !== 'design')
+          throw notSupported(
+            `creating ${editorType === 'figjam' ? 'FigJam' : 'Slides'} files`,
+            'Create a design file instead.',
+          );
+        if (!fileName.trim()) throw new ToolError('fileName must not be empty.');
+        // A new file, with the thumbnail Figma would write for it.
+        const archive = FigArchive.fromBytes(blankFigFile(fileName));
+        const doc = FigDocument.fromArchive(archive);
+        const thumb = thumbnailUpdate(doc, archive);
+        const bytes = writeFigArchiveToBytes(archive, { canvas: encodeCanvas(doc.canvas), ...thumb });
+        let entry: FileEntry;
+        try {
+          entry = workspace.createFile(fileName, bytes, projectId);
+        } catch (e) {
+          throw new ToolError((e as Error).message);
+        }
+        return json({
+          file_key: entry.key,
+          file_url: fileUrl(entry),
+          figtional: { path: entry.path, writable: entry.writable },
+        });
       }),
   );
 

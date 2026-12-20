@@ -69,7 +69,7 @@ Test an unpacked zip with `node scripts/smoke-release.mjs <folder> [file.fig]` (
 ## Ground rules
 
 - **Faithful to Figma MCP.** Figma-named tools copy the official tools' names, parameters and output. Figtional-only tools use the `figtional_` prefix and are off by default.
-- **Never lose data.** Fields and node types we don't understand must survive a decode → encode round-trip unchanged. Never hardcode the kiwi schema: always use the one embedded in the file.
+- **Never lose data.** Fields and node types we don't understand must survive a decode → encode round-trip unchanged. Never hardcode the kiwi schema: always use the one embedded in the file. (New files from `create_new_file` are the exception: they get the schema of a Figma export, from `fig-format/src/figma-schema.ts`.)
 - **Scope is the security model.** Nothing may list, search or open files outside the sources the user configured.
 - **Cross-platform.** Use `node:path`, and no shell-specific npm scripts.
 
