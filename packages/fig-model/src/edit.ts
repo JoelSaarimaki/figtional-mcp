@@ -34,8 +34,10 @@ import { constrainChild, sizeChanged } from './constraints.js';
 export class EditSession {
   readonly sessionID: number;
   private nextLocal = 1;
-  /** Ids of nodes whose content or size changed (for re-layout). */
+  /** Ids of nodes whose content or size changed (for re-layout; emptied by each commit). */
   readonly dirty = new Set<string>();
+  /** Ids of every node changed in this session (never emptied, unlike `dirty`). */
+  readonly touched = new Set<string>();
   /** Text nodes whose text or typography changed (re-measured on commit). */
   readonly dirtyText = new Set<string>();
   /**
@@ -242,6 +244,7 @@ export class EditSession {
   /** Records that a node's content/size changed. */
   markDirty(id: string): void {
     this.dirty.add(id);
+    this.touched.add(id);
     this.changed = true;
     // Expanded instance content and cached children may depend on what changed.
     this.doc.invalidateScenes();

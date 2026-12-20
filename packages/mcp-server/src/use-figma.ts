@@ -168,7 +168,6 @@ export async function runUseFigma(
         }),
       ]).finally(() => clearTimeout(timer));
       const text = serialise(result);
-      const changedIds = [...session.dirty]; // commit() clears the set
       session.commit();
       let saved: string | undefined;
       if (session.changed) {
@@ -176,7 +175,7 @@ export async function runUseFigma(
         // Windows can't replace a file that is still open: drop cached handles first.
         workspace.release(target);
         workspace.release(entry.path);
-        const thumb = touchesThumbnail(doc, changedIds) ? thumbnailUpdate(doc, archive) : undefined;
+        const thumb = touchesThumbnail(doc, session.touched) ? thumbnailUpdate(doc, archive) : undefined;
         saveFigArchive(archive, target, { canvas: encodeCanvas(doc.canvas), ...thumb });
         saved = target;
         doc.archive = FigArchive.open(target);

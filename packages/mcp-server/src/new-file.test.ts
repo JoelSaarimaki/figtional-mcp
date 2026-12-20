@@ -125,7 +125,11 @@ describe('thumbnails', () => {
     await call('use_figma', {
       fileKey: key,
       code: `const r = figma.createRectangle(); r.resize(300, 100); r.x = 10; r.y = 20;
-             const p = figma.createPage(); p.name = 'Second'; return r.id;`,
+             const p = figma.createPage(); p.name = 'Second';
+             // Switching pages lays out the edits so far; the first page must still count as changed.
+             await figma.setCurrentPageAsync(p);
+             const q = figma.createRectangle(); q.resize(200, 200);
+             q.fills = [{ type: 'SOLID', color: { r: 0.9, g: 0.2, b: 0.2 } }]; return r.id;`,
     });
     let a = open(path);
     expect(a.meta().client_meta?.render_coordinates).toEqual({ x: 10, y: 20, width: 300, height: 100 });
