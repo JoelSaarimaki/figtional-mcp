@@ -12,7 +12,7 @@
  */
 import { createHash } from 'node:crypto';
 import { type NodeChange, guidToString } from '@figtional/fig-format';
-import type { EditSession, FigDocument } from '@figtional/fig-model';
+import { type EditSession, type FigDocument, TEXT_LAYOUT_VERSIONS } from '@figtional/fig-model';
 import { layoutGridFromPlugin, layoutGridToPlugin } from './plugin-values.js';
 
 export type StyleType = 'PAINT' | 'TEXT' | 'EFFECT' | 'GRID';
@@ -425,6 +425,7 @@ export function createStyleApi(deps: StyleDeps) {
           },
         ],
         textAutoResize: 'WIDTH_AND_HEIGHT',
+        ...TEXT_LAYOUT_VERSIONS,
       });
       session.markText(guidToString(node.guid));
     } else if (type === 'GRID') {
@@ -495,11 +496,32 @@ export function createStyleApi(deps: StyleDeps) {
     session.raw(nodeId)[refField] = styleRef(s);
   };
 
+  /**
+   * The inline values a style sets plus the reference to it, for a range of text (stored in the
+   * text's style override table rather than on the node).
+   */
+  const valuesFor = (refField: string, id: string): Record<string, unknown> => {
+    const want = STYLE_REF_FIELDS[refField]!;
+    const s = findStyle(doc, id);
+    if (!s) throw new Error(`Style not found: ${id}`);
+    if (API_STYLE_TYPE[s.styleType] !== want.type)
+      throw new Error(`Style ${id} is a ${API_STYLE_TYPE[s.styleType]} style, not a ${want.type} style`);
+    if (want.type === 'TEXT') requireStyleFonts(s);
+    const fields: Record<string, unknown> = {};
+    for (const v of want.values) {
+      const src = s[styleValueField(refField, v)];
+      if (src !== undefined) fields[v] = structuredClone(src);
+    }
+    fields[refField] = styleRef(s);
+    return fields;
+  };
+
   return {
     wrap,
     create,
     local,
     applyToNode,
+    valuesFor,
     get: (id: string) => {
       const s = findStyle(doc, id);
       return s ? wrap(s) : null;

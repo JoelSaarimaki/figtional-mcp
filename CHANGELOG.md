@@ -6,6 +6,29 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.0]
+
+### Added
+
+- `use_figma`: the rest of Figma's text API.
+  - **Ranges:** `getRange*`/`setRange*` for line height, letter spacing, text case, decoration (style, offset, thickness, colour, skip ink), hyperlinks, fills, text and fill styles (`setRange*StyleIdAsync`), list options, indentation, and paragraph and list spacing.
+  - **Reading:** `getRangeAllFontNames`, `getRangeFontWeight` and `getRangeOpenTypeFeatures`.
+  - **Text properties:** `fontWeight`, `hyperlink`, `textDecorationStyle`/`Offset`/`Thickness`/`Color`/`SkipInk`, `paragraphSpacing`, `paragraphIndent`, `listSpacing`, `leadingTrim`, `textWrapStyle`, `hangingPunctuation`, `hangingList` and `openTypeFeatures`.
+  - **Mixed values:** whole-text getters return `figma.mixed` when ranges differ, as in Figma.
+- Text with mixed styles is measured and drawn per range: a line takes the height and baseline of its largest characters. Paragraph spacing and indent, list spacing, numbered and bulleted list items, cap-height leading trim, balanced wrapping, justified alignment and decoration styles affect size and screenshots.
+
+### Changed
+
+- `use_figma`: `getStyledTextSegments` splits text where one of the requested fields changes, as in Figma, instead of at every style change. It accepts every Figma field and an optional `start`/`end`.
+- `use_figma`: `insertCharacters` (with `useStyle`) and `deleteCharacters` keep the styles of the other characters and the paragraphs' list settings. Setting `characters` gives the new text the old first character's style, and whole-text setters such as `fontSize` replace the values set on ranges.
+
+### Fixed
+
+- `use_figma`: text layers inside instances accept every text change Figma allows: alignment, case, decoration, truncation, `maxLines`, lists, hyperlinks and `setRange*` (stored as overrides or as the text's component property). Before, alignment and styled ranges inside instances were refused.
+- Text whose alignment, case, decoration, paragraph settings or character styles changed (on the layer or through an instance override) is drawn with the new values, not with the glyph positions Figma stored for the old ones.
+- `use_figma`: `'toString' in node` (and other members every object has) threw instead of answering.
+- New text is written with the text layout version current Figma uses. Without it, Figma laid out imported text as an older version and ignored cap-height leading trim until the text was edited.
+
 ## [0.3.4]
 
 ### Changed
@@ -173,7 +196,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...development
+[0.4.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.1...v0.3.2

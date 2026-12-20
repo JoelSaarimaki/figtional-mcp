@@ -27,7 +27,7 @@ import {
 } from './document.js';
 import { IDENTITY, multiply, transformedBounds } from './matrix.js';
 import { keyBetween, spreadKeys } from './fractional-index.js';
-import { applyTextCase, measureText } from './fonts.js';
+import { type TextLayout, layoutHeight, layoutTextNode } from './text-layout.js';
 import { computeLayout, placeInBox, stackProps } from './layout.js';
 import { constrainChild, sizeChanged } from './constraints.js';
 
@@ -595,30 +595,20 @@ export class EditSession {
 
   /** Measures a text node with installed fonts and updates its size per textAutoResize. */
   measure(n: NodeChange): void {
-    const chars: string = applyTextCase(n.textData?.characters ?? '', n.textCase);
-    const style = {
-      family: n.fontName?.family ?? 'Inter',
-      style: n.fontName?.style ?? 'Regular',
-      size: n.fontSize ?? 12,
-      lineHeight: n.lineHeight,
-      letterSpacing: n.letterSpacing,
-    };
     const mode = n.textAutoResize ?? 'NONE';
     n.size ??= { x: 0, y: 0 };
-    let m: ReturnType<typeof measureText> | undefined;
+    let t: TextLayout | undefined;
     // With truncation, the box stops at maxLines lines.
     const maxLines = n.textTruncation === 'ENDING' && n.maxLines ? n.maxLines : Infinity;
-    const height = (mm: ReturnType<typeof measureText>) =>
-      Math.round(mm.lineHeight) * Math.max(1, Math.min(mm.lines.length, maxLines));
     if (mode === 'WIDTH_AND_HEIGHT') {
-      m = measureText(chars, style);
-      n.size.x = Math.ceil(m.width);
-      n.size.y = height(m);
+      t = layoutTextNode(n, null);
+      n.size.x = Math.ceil(t.width);
+      n.size.y = layoutHeight(t, maxLines);
     } else if (mode === 'HEIGHT') {
-      m = measureText(chars, style, n.size.x);
-      n.size.y = height(m);
+      t = layoutTextNode(n, n.size.x);
+      n.size.y = layoutHeight(t, maxLines);
     }
-    if (m?.substituted && chars) this.fontFallbacks.set(`${style.family} ${style.style}`, m.fontFamily);
+    if (t?.substituted && t.chars) this.fontFallbacks.set(t.substituted.requested, t.substituted.used);
     delete n.derivedTextData;
   }
 

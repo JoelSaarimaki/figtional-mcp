@@ -226,35 +226,67 @@ export interface TextMeasure {
 }
 
 /**
+ * Metrics of a font at a size, from the installed face (or rough defaults when no font is
+ * installed): natural line height, ascent and cap height as multiples of the size, and the
+ * advance width of a string (letter spacing included).
+ */
+export function fontMetrics(s: TextStyleInput): {
+  natural: number;
+  ascent: number;
+  capHeight: number;
+  advance: (str: string) => number;
+  substituted: boolean;
+  fontFamily?: string;
+  resolved: ReturnType<typeof resolveFont>;
+} {
+  const resolved = resolveFont(s.family, s.style);
+  const size = s.size;
+  if (!resolved)
+    return {
+      natural: 1.2,
+      ascent: 0.9,
+      capHeight: 0.7,
+      advance: (str: string) => str.length * size * 0.55,
+      substituted: true,
+      resolved,
+    };
+  const font = openFace(resolved.face);
+  const upm = font.unitsPerEm || 1000;
+  const hhea = font.hhea ?? {};
+  const asc = hhea.ascent ?? font.ascent ?? upm * 0.9;
+  const desc = Math.abs(hhea.descent ?? font.descent ?? upm * 0.2);
+  const gap = hhea.lineGap ?? font.lineGap ?? 0;
+  const spacing =
+    s.letterSpacing?.units === 'PIXELS'
+      ? s.letterSpacing.value
+      : ((s.letterSpacing?.value ?? 0) / 100) * size;
+  return {
+    natural: (asc + desc + gap) / upm,
+    ascent: asc / upm,
+    capHeight: (font.capHeight || upm * 0.7) / upm,
+    advance: (str: string) => {
+      if (!str) return 0;
+      const run = font.layout(str);
+      return (run.advanceWidth / upm) * size + spacing * [...str].length;
+    },
+    substituted: resolved.substituted,
+    fontFamily: resolved.face.family,
+    resolved,
+  };
+}
+
+/**
  * Lays out text the way Figma sizes text boxes: lines break at \n and, with `maxWidth`, at word
  * boundaries; line height follows the .fig semantics (RAW = multiple of the font size,
  * PERCENT = percent of the font's natural line height, PIXELS); each line's height is rounded.
  */
 export function measureText(text: string, s: TextStyleInput, maxWidth?: number): TextMeasure {
-  const resolved = resolveFont(s.family, s.style);
+  const fm = fontMetrics(s);
   const size = s.size;
-  let natural = 1.2;
-  let ascentRatio = 0.9;
-  let advance = (str: string) => str.length * size * 0.55;
-  if (resolved) {
-    const font = openFace(resolved.face);
-    const upm = font.unitsPerEm || 1000;
-    const hhea = font.hhea ?? {};
-    const asc = hhea.ascent ?? font.ascent ?? upm * 0.9;
-    const desc = Math.abs(hhea.descent ?? font.descent ?? upm * 0.2);
-    const gap = hhea.lineGap ?? font.lineGap ?? 0;
-    natural = (asc + desc + gap) / upm;
-    ascentRatio = asc / upm;
-    const spacing =
-      s.letterSpacing?.units === 'PIXELS'
-        ? s.letterSpacing.value
-        : ((s.letterSpacing?.value ?? 0) / 100) * size;
-    advance = (str: string) => {
-      if (!str) return 0;
-      const run = font.layout(str);
-      return (run.advanceWidth / upm) * size + spacing * [...str].length;
-    };
-  }
+  const natural = fm.natural;
+  const ascentRatio = fm.ascent;
+  const advance = fm.advance;
+  const resolved = fm.resolved;
   const lh = s.lineHeight;
   const lineHeight =
     lh?.units === 'PIXELS'

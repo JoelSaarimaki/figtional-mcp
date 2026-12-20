@@ -6,6 +6,7 @@ export * from './usage.js';
 export * from './layout.js';
 export * from './inspect.js';
 export * from './fonts.js';
+export * from './text-layout.js';
 export * from './edit.js';
 export * from './components.js';
 export * from './vector-path.js';
