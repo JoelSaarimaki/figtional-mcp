@@ -235,6 +235,14 @@ export function layoutMembers(rt: PluginRuntime) {
             v === 'HUG' ? 'WIDTH_AND_HEIGHT' : cur === 'WIDTH_AND_HEIGHT' ? 'HEIGHT' : cur;
         else fields.textAutoResize = v === 'HUG' ? (cur === 'WIDTH_AND_HEIGHT' ? cur : 'HEIGHT') : 'NONE';
       }
+      if (s.isInstanceSublayer) {
+        // An override can't leave a field out (the component's value would show through): store
+        // hugging and fixed sizing explicitly.
+        if ('stackPrimarySizing' in fields) fields.stackPrimarySizing ??= 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE';
+        if ('stackCounterSizing' in fields) fields.stackCounterSizing ??= 'FIXED';
+        editRaw(this.id, fields, { text: d.type === 'TEXT' });
+        return;
+      }
       const raw = session.raw(this.id);
       for (const [k, val] of Object.entries(fields)) {
         if (val === undefined) delete raw[k];

@@ -112,6 +112,8 @@ const SUBLAYER_OVERRIDES = [
   'maxSize',
   'stackPrimarySizing',
   'stackCounterSizing',
+  'stackChildPrimaryGrow',
+  'stackChildAlignSelf',
   'stackSpacing',
   'stackCounterSpacing',
   'stackHorizontalPadding',

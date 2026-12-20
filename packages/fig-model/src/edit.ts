@@ -377,6 +377,15 @@ export class EditSession {
         const s = this.doc.getNodeById(id);
         if (!s) continue;
         dirtyScene.add(s);
+        // An edit through an instance's overrides can change any layer inside it, also inside
+        // nested instances: lay them all out again, or hugging layers keep their stored sizes.
+        if (s.figType === 'INSTANCE' || s.isInstanceSublayer) {
+          const stack = [...s.children];
+          for (let c = stack.pop(); c; c = stack.pop()) {
+            dirtyScene.add(c);
+            stack.push(...c.children);
+          }
+        }
         let top = s;
         while (top.parent && top.parent.figType !== 'CANVAS' && top.parent.figType !== 'DOCUMENT')
           top = top.parent;

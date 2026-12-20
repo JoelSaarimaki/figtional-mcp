@@ -6,6 +6,11 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Fixed
+
+- `use_figma`: after a text change inside a nested instance (an instance inside an instance), the hugging layers around it kept their old size. Every layer inside an edited instance is now laid out again.
+- `use_figma`: setting `layoutSizingHorizontal`/`layoutSizingVertical` on a layer inside an instance failed with "The node with id … does not exist". Fill, hug and fixed sizing are stored as overrides, as Figma does.
+
 ## [0.4.0]
 
 ### Added
