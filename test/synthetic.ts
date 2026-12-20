@@ -132,7 +132,8 @@ message NodeChange {
   TextDecorationStyle textDecorationStyle = 120; bool textDecorationSkipInk = 121; Number textUnderlineOffset = 122;
   Number textDecorationThickness = 123; Paint[] textDecorationFillPaints = 124; Hyperlink hyperlink = 125;
   float listSpacing = 126; LeadingTrim leadingTrim = 127; bool hangingPunctuation = 128; bool hangingList = 129;
-  TextWrapStyle textWrapStyle = 130;
+  TextWrapStyle textWrapStyle = 130; uint textUserLayoutVersion = 131; uint textExplicitLayoutVersion = 132;
+  uint textBidiVersion = 133;
 }
 enum ConstraintType { MIN = 0; CENTER = 1; MAX = 2; STRETCH = 3; SCALE = 4; FIXED_MIN = 5; FIXED_MAX = 6; }
 message VectorData { uint vectorNetworkBlob = 1; Vector normalizedSize = 2; }

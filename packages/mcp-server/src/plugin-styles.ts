@@ -12,7 +12,7 @@
  */
 import { createHash } from 'node:crypto';
 import { type NodeChange, guidToString } from '@figtional/fig-format';
-import type { EditSession, FigDocument } from '@figtional/fig-model';
+import { type EditSession, type FigDocument, TEXT_LAYOUT_VERSIONS } from '@figtional/fig-model';
 import { layoutGridFromPlugin, layoutGridToPlugin } from './plugin-values.js';
 
 export type StyleType = 'PAINT' | 'TEXT' | 'EFFECT' | 'GRID';
@@ -425,6 +425,7 @@ export function createStyleApi(deps: StyleDeps) {
           },
         ],
         textAutoResize: 'WIDTH_AND_HEIGHT',
+        ...TEXT_LAYOUT_VERSIONS,
       });
       session.markText(guidToString(node.guid));
     } else if (type === 'GRID') {

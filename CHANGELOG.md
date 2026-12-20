@@ -25,6 +25,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 - `use_figma`: text layers inside instances accept every text change Figma allows: alignment, case, decoration, truncation, `maxLines`, lists, hyperlinks and `setRange*` (stored as overrides or as the text's component property). Before, alignment and styled ranges inside instances were refused.
 - Text whose alignment, case, decoration, paragraph settings or character styles changed (on the layer or through an instance override) is drawn with the new values, not with the glyph positions Figma stored for the old ones.
 - `use_figma`: `'toString' in node` (and other members every object has) threw instead of answering.
+- New text is written with the text layout version current Figma uses. Without it, Figma laid out imported text as an older version and ignored cap-height leading trim until the text was edited.
 
 ## [0.3.4]
 

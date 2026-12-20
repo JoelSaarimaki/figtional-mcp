@@ -37,6 +37,7 @@ import {
   outlineOf,
   overrideId,
   scaledFields,
+  TEXT_LAYOUT_VERSIONS,
 } from '@figtional/fig-model';
 import { fontFallbacksIn, renderPng, renderSvg } from '@figtional/fig-render';
 import { nodeCss } from './design-context.js';
@@ -1278,6 +1279,7 @@ export function createFigmaApi(ctx: ApiContext) {
         textAlignVertical: 'TOP',
         fillPaints: [structuredClone(BLACK)],
         autoRename: true,
+        ...TEXT_LAYOUT_VERSIONS,
         textData: {
           characters: '',
           lines: [

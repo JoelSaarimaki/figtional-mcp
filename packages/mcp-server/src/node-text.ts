@@ -8,7 +8,7 @@
  * changed through overrides of the same fields (or of the text's component property).
  */
 import { guidToString, parseGuid } from '@figtional/fig-format';
-import { styleWeight } from '@figtional/fig-model';
+import { TEXT_LAYOUT_VERSIONS, styleWeight } from '@figtional/fig-model';
 import { MIXED, paintFromPlugin, paintToPlugin } from './plugin-values.js';
 import { FigtionalUnsupported } from './unsupported.js';
 import { NodeMembers, type PluginRuntime } from './plugin-runtime.js';
@@ -601,6 +601,13 @@ export function textMembers(rt: PluginRuntime) {
       enumCheck('leadingTrim', v, ['NONE', 'CAP_HEIGHT']);
       requireFonts(this._d);
       editRaw(this.id, { leadingTrim: v }, { text: true });
+      // Figma applies the trim only to text of layout version 5 and up; it raises the version
+      // when the trim is set, as here.
+      if (
+        !this._s.isInstanceSublayer &&
+        (this._d.textUserLayoutVersion ?? 0) < TEXT_LAYOUT_VERSIONS.textUserLayoutVersion
+      )
+        Object.assign(session.raw(this.id), TEXT_LAYOUT_VERSIONS);
     }
     get hangingPunctuation(): boolean {
       this.requireText('hangingPunctuation');

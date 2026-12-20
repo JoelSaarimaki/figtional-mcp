@@ -9,6 +9,16 @@
 import type { NodeChange } from '@figtional/fig-format';
 import { type TextStyleInput, fontMetrics } from './fonts.js';
 
+/**
+ * Text layout versions current Figma writes on new text. Without them Figma lays text out as an
+ * older version, which ignores cap-height leading trim until the text is edited in Figma.
+ */
+export const TEXT_LAYOUT_VERSIONS = {
+  textUserLayoutVersion: 5,
+  textExplicitLayoutVersion: 1,
+  textBidiVersion: 1,
+} as const;
+
 export interface TextRunStyle extends TextStyleInput {
   /** Style id in the node's styleOverrideTable (0 = the node's own style). */
   styleID: number;

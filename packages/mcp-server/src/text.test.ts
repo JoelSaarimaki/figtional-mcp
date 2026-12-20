@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FigArchive } from '@figtional/fig-format';
+import { FigArchive, encodeCanvas, guidToString, saveFigArchive } from '@figtional/fig-format';
 import { EditSession, FigDocument } from '@figtional/fig-model';
 import { renderSvg } from '@figtional/fig-render';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -204,6 +204,44 @@ describe('text ranges', () => {
     expect(o.h2).toBeLessThan(o.h1 + 2); // cap-height trim takes more than the 2 px added spacing
     expect(o.props).toEqual([6, 'CAP_HEIGHT', 'BALANCE', true, true, 'JUSTIFIED', 12, 12]);
     expect(o.partial).toMatch(/NotSupportedInFigtional/);
+  });
+
+  it("writes current Figma's text layout versions, which cap-height trim needs", async () => {
+    const r = await run(`
+      const t = figma.createText(); t.characters = 'New';
+      return t.id;
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const id = r.json();
+    const raw = reload().nodes.get(id)!;
+    expect([raw.textUserLayoutVersion, raw.textExplicitLayoutVersion, raw.textBidiVersion]).toEqual([
+      5, 1, 1,
+    ]);
+    const old = await run(`
+      const t = figma.createText(); t.characters = 'Old';
+      return t.id;
+    `);
+    const oldId = old.json();
+    // Older text (as in files from older Figma) gets the current versions when it is trimmed.
+    // Make it look like text from an older Figma: layout version 3, no other version fields.
+    const fig = FigArchive.open(file);
+    const canvas = fig.decodeCanvas();
+    const node = canvas.message.nodeChanges.find((n: any) => guidToString(n.guid) === oldId)!;
+    delete node.textExplicitLayoutVersion;
+    delete node.textBidiVersion;
+    node.textUserLayoutVersion = 3;
+    const copy = join(dir, 'old.fig');
+    saveFigArchive(fig, copy, { canvas: encodeCanvas(canvas), backup: false });
+    fig.close();
+    copyFileSync(copy, file);
+    expect(reload().nodes.get(oldId)!.textUserLayoutVersion).toBe(3);
+    const t = await run(`
+      const t = await figma.getNodeByIdAsync('${oldId}');
+      t.leadingTrim = 'CAP_HEIGHT';
+      return 0;
+    `);
+    expect(t.ok, t.text).toBe(true);
+    expect(reload().nodes.get(oldId)!.textUserLayoutVersion).toBe(5);
   });
 
   it('answers `in` for every Object member without throwing', async () => {
