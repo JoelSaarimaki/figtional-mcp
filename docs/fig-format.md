@@ -44,6 +44,12 @@ Status (0.2.0): 5 reference exports, `fig-kiwi` versions **101** and **106**, sc
 ```
 `file_name` is the Figma file name (used for the default file key). `render_coordinates` is the canvas area shown in the thumbnail.
 
+**Thumbnail (verified against the 5 references):** the first page's visible top-level layers, the area being the union of their bounding boxes (`render_coordinates`), scaled so the longer side is 400 px (`thumbnail_size`). Outside the layers the PNG is transparent; the page colour is only recorded as `background_color`. A custom thumbnail ("Set as thumbnail" on a frame) is **not** in the export: a file with one still carries the whole-page thumbnail and no marker on the frame (checked with an export that has one). Figtional redraws the thumbnail this way when an edit changes the first page.
+
+**New files:** a blank Figma design file holds three nodes: the `DOCUMENT` (0:0), the page "Page 1" (0:1, `parentIndex` position `!`) and the hidden "Internal Only Canvas" (0:2, `internalOnly`, position `~`). Figtional writes new files with a schema taken from a Figma export (`packages/fig-format/src/figma-schema.ts`, regenerated with `scripts/make-figma-schema.mjs`).
+
+**Groups with a NaN size:** some exports store a group (`FRAME` with `resizeToFit`) with `size` `{ x: NaN, y: NaN }`. A group spans its children, so Figtional takes the size from them.
+
 ## 2. canvas.fig and the message, verified
 
 ```

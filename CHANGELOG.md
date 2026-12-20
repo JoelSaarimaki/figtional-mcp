@@ -6,7 +6,15 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Added
+
+- `create_new_file`, as in Figma MCP: creates an empty design file in a writable folder of the session and returns its file key, ready for `use_figma` and the other tools. Get `planKey` from `whoami`; with several writable folders, `projectId` names the folder. FigJam and Slides files aren't supported.
+- Files saved by `use_figma` get a new thumbnail when the first page changed, drawn as Figma draws export thumbnails, so an imported file no longer shows its old preview until Figma updates it.
+
 ### Fixed
+
+- Screenshots, the viewer and thumbnails no longer crash the server on some frames whose content reaches far outside them. The PNG renderer aborted the whole process there; Figtional now draws such content so that it doesn't.
+- Groups that Figma stored without a valid size got no bounds, so pages containing them couldn't be rendered. Their size is now taken from their children, as in Figma.
 
 - `use_figma`: after a text change inside a nested instance (an instance inside an instance), the hugging layers around it kept their old size. Every layer inside an edited instance is now laid out again.
 - `use_figma`: setting `layoutSizingHorizontal`/`layoutSizingVertical` on a layer inside an instance failed with "The node with id … does not exist". Fill, hug and fixed sizing are stored as overrides, as Figma does.

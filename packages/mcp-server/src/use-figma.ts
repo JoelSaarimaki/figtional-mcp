@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { FigArchive, encodeCanvas, saveFigArchive } from '@figtional/fig-format';
 import { EditSession, FigDocument } from '@figtional/fig-model';
 import { drawnFontNote, measuredFontNote } from './font-notes.js';
+import { thumbnailUpdate, touchesThumbnail } from './thumbnails.js';
 import { type ApiContext, createFigmaApi } from './plugin-api.js';
 import type { FileEntry, Workspace } from './workspace.js';
 
@@ -167,6 +168,7 @@ export async function runUseFigma(
         }),
       ]).finally(() => clearTimeout(timer));
       const text = serialise(result);
+      const changedIds = [...session.dirty]; // commit() clears the set
       session.commit();
       let saved: string | undefined;
       if (session.changed) {
@@ -174,7 +176,8 @@ export async function runUseFigma(
         // Windows can't replace a file that is still open: drop cached handles first.
         workspace.release(target);
         workspace.release(entry.path);
-        saveFigArchive(archive, target, { canvas: encodeCanvas(doc.canvas) });
+        const thumb = touchesThumbnail(doc, changedIds) ? thumbnailUpdate(doc, archive) : undefined;
+        saveFigArchive(archive, target, { canvas: encodeCanvas(doc.canvas), ...thumb });
         saved = target;
         doc.archive = FigArchive.open(target);
         cacheDocument(target, doc);

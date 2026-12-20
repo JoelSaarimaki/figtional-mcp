@@ -143,6 +143,7 @@ Tool names, parameter names, response shapes and (where practical) limits copy t
 | `create_design_system_rules` | A rules prompt generated from the file's variables, styles and components. |
 | `search_design_system` | Search components, variables and styles across the configured files only. |
 | `use_figma` | Write tool (§5.3). Registered only when at least one source is writable. |
+| `create_new_file` | An empty design file (document, "Page 1", the internal page; Figma's schema from `fig-format/src/figma-schema.ts`) written into a writable folder source; `projectId` picks the folder when there are several. FigJam and Slides: `NotSupportedInFigtional`. |
 
 ### 5.2 Figtional extras: **off by default**
 Turned on with `--extra-tools` or `"extraTools": true`, or one by one with `"extraTools": ["figtional_find_nodes", …]`. When they are on, `whoami` says so, so it's clear the session isn't a faithful Figma MCP simulation.

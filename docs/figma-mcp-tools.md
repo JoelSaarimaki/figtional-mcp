@@ -63,7 +63,7 @@ The 19 tools titled in `.mcp.json` are the core set. Other tools are mentioned o
 | `send_code_connect_mappings` | Code Connect write | no |
 | `create_design_system_rules` | prompt | yes |
 | `use_figma` | write (JS) | yes (Plugin API subset; see README) |
-| `create_new_file` | write | no |
+| `create_new_file` | write | yes (design files, in a writable folder of the session) |
 | `upload_assets` | write | no (use `figma.createImage()` in `use_figma` instead) |
 | `generate_diagram` | write (Mermaid→FigJam) | no |
 | `generate_figma_design` | write (web capture) | no |
@@ -170,7 +170,7 @@ Source: `skills/figma-code-connect/SKILL.md`, `skills/figma-generate-library/ref
 
 ---
 
-## 4. Write and other tools (recorded for completeness; of these, Figtional implements only `create_design_system_rules`)
+## 4. Write and other tools (recorded for completeness; of these, Figtional implements `create_design_system_rules` and `create_new_file`)
 
 - **`add_code_connect_map`**: `nodeId`, `fileKey`, `source`, `componentName`, `label` (enum: `React`, `Web Components`, `Vue`, `Svelte`, `Storybook`, `Javascript`, `Swift`, `Swift UIKit`, `Objective-C UIKit`, `SwiftUI`, `Compose`, `Java`, …), `template` (O), `templateDataJson` (O). Errors: `CODE_CONNECT_MAPPING_ALREADY_EXISTS`, `CODE_CONNECT_ASSET_NOT_FOUND`, `CODE_CONNECT_INSUFFICIENT_PERMISSIONS`, `CODE_CONNECT_NO_LIBRARY_FOUND`.
 - **`send_code_connect_mappings`**: `fileKey`, `nodeId` (O), `mappings[]` of `{nodeId, componentName, source, label, template?, templateDataJson?}`. Errors are reported per mapping. On full success it returns fresh `get_design_context` output.

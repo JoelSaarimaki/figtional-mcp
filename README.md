@@ -33,7 +33,7 @@ It also includes a read-only **web viewer** that shows `.fig` files the way Figm
 
 ## Features
 
-- **Figma-compatible MCP tools**: `whoami`, `get_metadata`, `get_design_context` (React + Tailwind or HTML/CSS), `get_screenshot`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map`, `create_design_system_rules` and `use_figma`, with the same names and parameters as the official Figma MCP server, so existing prompts and Figma's own agent skills keep working.
+- **Figma-compatible MCP tools**: `whoami`, `get_metadata`, `get_design_context` (React + Tailwind or HTML/CSS), `get_screenshot`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map`, `create_design_system_rules`, `use_figma` and `create_new_file`, with the same names and parameters as the official Figma MCP server, so existing prompts and Figma's own agent skills keep working.
 - **Editing** through Figma's Plugin API (`use_figma`): frames, auto layout, shapes, text, pages, variables and modes, styles, images, SVG icons and vectors, components with properties and variants. Changes are saved straight to the `.fig` file, which you can import back into Figma.
 - **Explicit scope**: one file, a list of files, or a folder of `.fig` files. Nothing else is visible to the agent, and files are read-only unless you allow edits.
 - **Library support**: library components, styles and variables that Figma embeds in the export work normally.
@@ -219,6 +219,7 @@ figtional mcp --extra-tools ./designs/                   # also enable Figtional
 
 - **Scope.** Nothing outside the given files and folders is reachable. Folder contents are checked on every use, so `.fig` files added later appear automatically. Symlinks pointing out of the folder are ignored.
 - **Read-only by default.** `--writable` allows `use_figma` edits. Each saved edit keeps the previous version as `<file>.fig.bak`, or use `--out <dir>` to leave the originals untouched.
+- **New files.** `create_new_file` creates an empty design file in a writable folder (`figtional mcp --writable ./designs/`), named after `fileName` (with " (2)" etc. when the name is taken). With several writable folders, pass the folder as `projectId`. Only design files can be created; FigJam and Slides can't.
 - **File keys.** A file's key is its file name as a slug (`My App.fig` → `my-app`). Files from subfolders get the folder in the key with `--` (`archive--old-landing`).
 - **Extra tools.** `--extra-tools` (or `--extra-tools=figtional_find_nodes,…`) adds Figtional-only tools: `figtional_list_files`, `figtional_list_pages`, `figtional_find_nodes`, `figtional_get_node_json`. They're off by default so the tool set matches Figma MCP's.
 - **Assets.** `get_design_context` serves the images and vector exports it references from a local asset server on `http://localhost:3845` (or a free port), as Figma's desktop MCP server did. It only serves assets from files in scope.
@@ -253,7 +254,7 @@ card.appendChild(title);
 return { id: card.id };
 ```
 
-- **Saved immediately.** Each successful call is saved to the file (or to `--out`), as Figma applies edits live.
+- **Saved immediately.** Each successful call is saved to the file (or to `--out`), as Figma applies edits live. When the first page changed, the file's thumbnail is redrawn as Figma draws it, so the file shows the right preview when you import it into Figma.
 - **All or nothing.** A call that throws changes nothing. (Figma can leave partial edits behind; Figtional doesn't.)
 - **Laid out like Figma.** Text is measured with your installed fonts and auto layout is recalculated immediately, so sizes read in the same script, screenshots and the viewer show the result. Figma recalculates text layout itself when you import the file.
 - **Supported:**

@@ -97,10 +97,32 @@ export class SceneNode {
     return this.instanceContext !== undefined;
   }
   get width(): number {
-    return this.data.size?.x ?? 0;
+    const w = this.data.size?.x ?? 0;
+    return Number.isFinite(w) ? w : this.childExtent().width;
   }
   get height(): number {
-    return this.data.size?.y ?? 0;
+    const h = this.data.size?.y ?? 0;
+    return Number.isFinite(h) ? h : this.childExtent().height;
+  }
+
+  /**
+   * Size spanned by the children, for nodes stored without a finite size (Figma exports have
+   * groups whose stored size is NaN; a group is as large as its children).
+   */
+  private childExtent(): { width: number; height: number } {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const c of this.children) {
+      const r = transformedBounds(c.relativeTransform, c.width, c.height);
+      if (![r.x, r.y, r.width, r.height].every(Number.isFinite)) continue;
+      x0 = Math.min(x0, r.x);
+      y0 = Math.min(y0, r.y);
+      x1 = Math.max(x1, r.x + r.width);
+      y1 = Math.max(y1, r.y + r.height);
+    }
+    return x1 > x0 ? { width: x1 - x0, height: y1 - y0 } : { width: 0, height: 0 };
   }
   get relativeTransform(): Matrix {
     return this.data.transform ?? IDENTITY;

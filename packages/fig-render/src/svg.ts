@@ -34,12 +34,14 @@ import {
 } from '@figtional/fig-model';
 
 export interface RenderOptions {
-  /** Draw a background behind the node (CSS colour). Default: transparent. */
+  /** Draw a background behind the node (CSS colour; 'none' for none). Default: none, or a page's background colour. */
   background?: string;
   /** Embed images (default true). Disable for faster structural renders. */
   images?: boolean;
   /** Extra space around the content, in px. */
   padding?: number;
+  /** For a page: the area to draw, in page coordinates (default: all of its content). */
+  region?: Rect;
 }
 
 export interface SvgResult {
@@ -786,17 +788,30 @@ function renderNodeInner(b: SvgBuilder, node: SceneNode, transform: Matrix): str
     if (n.type === 'BOOLEAN_OPERATION' && !(n.fillGeometry ?? []).length) inner.push(booleanPaint(b, n));
     // Boolean operation children are operands, already merged into its geometry.
     if (n.type !== 'BOOLEAN_OPERATION') {
-      const kids = renderChildren(b, node, clipsContent(n) ? node.absoluteBoundingBox : undefined);
-      if (kids) {
-        if (clipsContent(n)) {
-          const shapes = shapePaths(b, { ...n, fillGeometry: n.fillGeometry });
-          if (shapes.length) {
-            const id = b.id('c');
-            b.def(`<clipPath id="${id}">${shapes.map((s) => `<path d="${s.d}"/>`).join('')}</clipPath>`);
-            inner.push(`<g clip-path="url(#${id})">${kids}</g>`);
-          } else inner.push(kids);
-        } else inner.push(kids);
-      }
+      const clip = clipsContent(n) ? node.absoluteBoundingBox : undefined;
+      const parts = renderChildParts(b, node, clip);
+      const shapes = clip && parts.length ? shapePaths(b, { ...n, fillGeometry: n.fillGeometry }) : [];
+      if (shapes.length) {
+        const id = b.id('c');
+        b.def(`<clipPath id="${id}">${shapes.map((s) => `<path d="${s.d}"/>`).join('')}</clipPath>`);
+        // Children that reach outside the frame each get a clip group of their own (drawn the same):
+        // resvg panics, aborting the process, when one layer holds content far outside the canvas
+        // together with a nested layer (clip, mask, opacity) far from that content.
+        let run: string[] = [];
+        const flush = () => {
+          if (run.length) inner.push(`<g clip-path="url(#${id})">${run.join('')}</g>`);
+          run = [];
+        };
+        for (const p of parts) {
+          if (!p.overflows) {
+            run.push(p.xml);
+            continue;
+          }
+          flush();
+          inner.push(`<g clip-path="url(#${id})">${p.xml}</g>`);
+        }
+        flush();
+      } else inner.push(parts.map((p) => p.xml).join(''));
     }
   }
 
@@ -813,19 +828,33 @@ function renderNodeInner(b: SvgBuilder, node: SceneNode, transform: Matrix): str
   return `<g${attrs.length ? ' ' + attrs.join(' ') : ''}>${body}</g>`;
 }
 
-/** Children in order, applying masks (a `mask: true` layer masks the siblings above it). */
+/** A node's children drawn in order, applying masks (see renderChildParts). */
+function renderChildren(b: SvgBuilder, node: SceneNode): string {
+  return renderChildParts(b, node)
+    .map((p) => p.xml)
+    .join('');
+}
+
 /**
- * Draws a node's children. With `clip` (a clipping frame's absolute bounds), children whose drawn
- * area misses it are left out: they would be invisible anyway, and resvg panics (aborting the
- * process) on a clip group whose content lies entirely outside the clip.
+ * Draws a node's children in order, applying masks (a `mask: true` layer masks the siblings above
+ * it). With `clip` (a clipping frame's absolute bounds), children whose drawn area misses it are
+ * left out: they would be invisible anyway, and resvg panics (aborting the process) on a clip group
+ * whose content lies entirely outside the clip. The others are marked when they reach outside it.
  */
-function renderChildren(b: SvgBuilder, node: SceneNode, clip?: Rect): string {
-  const out: string[] = [];
+function renderChildParts(
+  b: SvgBuilder,
+  node: SceneNode,
+  clip?: Rect,
+): { xml: string; overflows: boolean }[] {
+  const out: { xml: string; overflows: boolean }[] = [];
   let maskId: string | undefined;
   let masked: string[] = [];
+  let maskedOverflows = false;
   const flush = () => {
-    if (maskId && masked.length) out.push(`<g mask="url(#${maskId})">${masked.join('')}</g>`);
+    if (maskId && masked.length)
+      out.push({ xml: `<g mask="url(#${maskId})">${masked.join('')}</g>`, overflows: maskedOverflows });
     masked = [];
+    maskedOverflows = false;
   };
   for (const c of node.children) {
     if (c.data.mask && c.visible) {
@@ -840,6 +869,7 @@ function renderChildren(b: SvgBuilder, node: SceneNode, clip?: Rect): string {
       );
       continue;
     }
+    let overflows = false;
     if (clip && c.visible) {
       const r = renderBounds(c);
       const m = 1 + (c.data.strokeWeight ?? 0);
@@ -850,13 +880,21 @@ function renderChildren(b: SvgBuilder, node: SceneNode, clip?: Rect): string {
         r.y + r.height + m <= clip.y
       )
         continue;
+      overflows =
+        r.x - m < clip.x ||
+        r.y - m < clip.y ||
+        r.x + r.width + m > clip.x + clip.width ||
+        r.y + r.height + m > clip.y + clip.height;
     }
     const xml = renderNode(b, c, c.relativeTransform);
-    if (maskId) masked.push(xml);
-    else out.push(xml);
+    if (!xml) continue;
+    if (maskId) {
+      masked.push(xml);
+      maskedOverflows ||= overflows;
+    } else out.push({ xml, overflows });
   }
   flush();
-  return out.join('');
+  return out;
 }
 
 /** Approximate extent of what gets drawn, in page coordinates (like Figma's export bounds). */
@@ -895,14 +933,16 @@ export function renderSvg(doc: FigDocument, node: SceneNode, opts: RenderOptions
   let bounds: Rect;
   if (node.figType === 'CANVAS' || node.figType === 'DOCUMENT') {
     const kids = node.children.filter((c) => c.visible);
-    const rects = kids.map(renderBounds);
+    const rects = kids.map(renderBounds).filter((r) => [r.x, r.y, r.width, r.height].every(Number.isFinite));
     const x0 = Math.min(...rects.map((r) => r.x), 0);
     const y0 = Math.min(...rects.map((r) => r.y), 0);
     const x1 = Math.max(...rects.map((r) => r.x + r.width), x0 + 1);
     const y1 = Math.max(...rects.map((r) => r.y + r.height), y0 + 1);
-    bounds = rects.length
-      ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
-      : { x: 0, y: 0, width: 1, height: 1 };
+    bounds =
+      opts.region ??
+      (rects.length
+        ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+        : { x: 0, y: 0, width: 1, height: 1 });
     content = renderChildren(b, node);
     if (!opts.background && node.figType === 'CANVAS' && node.data.backgroundColor) {
       opts = { ...opts, background: rgb(node.data.backgroundColor) };
