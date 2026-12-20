@@ -14,11 +14,9 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
-- `use_figma`: an instance's change to hug or fixed sizing (`layoutSizingHorizontal`/`Vertical`, `primaryAxisSizingMode`, `counterAxisSizingMode`, and the fixed height `resize()` gives) is recorded as an override, as Figma records it. Only the instance's own value changed, and Figma went back to the component's sizing when it laid the instance out again, for example shrinking a fixed-width instance to hug its content once it was selected.
-
+- `use_figma`: an instance's change to hug or fixed sizing (`layoutSizingHorizontal`/`Vertical`, `primaryAxisSizingMode`, `counterAxisSizingMode`, and the fixed height `resize()` gives) is recorded as an override, as Figma records it. Only the instance's own value changed, and Figma went back to the component's sizing when it laid the instance out again, for example shrinking a fixed-width instance to hug its content once it was selected. Sizing written by versions before 0.4.0 isn't repaired when a file is opened; setting it again with this version records it.
 - Screenshots, the viewer and thumbnails no longer crash the server on some frames whose content reaches far outside them. The PNG renderer aborted the whole process there; Figtional now draws such content so that it doesn't.
 - Groups that Figma stored without a valid size got no bounds, so pages containing them couldn't be rendered. Their size is now taken from their children, as in Figma.
-
 - `use_figma`: after a text change inside a nested instance (an instance inside an instance), the hugging layers around it kept their old size. Every layer inside an edited instance is now laid out again.
 - `use_figma`: setting `layoutSizingHorizontal`/`layoutSizingVertical` on a layer inside an instance failed with "The node with id … does not exist". Fill, hug and fixed sizing are stored as overrides, as Figma does.
 

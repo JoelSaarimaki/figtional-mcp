@@ -28,7 +28,7 @@ Results of checks against real Figma: importing files written by Figtional, and 
 
 **Conclusions (M4 gate passed):**
 - Figma imports archives written by Figtional: our ZIP layout (sizes in local headers, no data descriptors), raw-copied images, re-encoded zstd message and unchanged schema chunk.
-- Edited `textData.characters` is what Figma shows. Figma **recomputes text layout on import**, with or without the old `derivedTextData`. Decision: when Figtional edits text, it **removes** `derivedTextData` (smaller, never stale in our own renderer), as in `text-stripped`.
+- Edited `textData.characters` is what Figma shows. Figma **recomputes text layout on import**, with or without the old `derivedTextData`. Decision: when Figtional edits text, it **removes** `derivedTextData` (smaller, never stale in our own renderer), as in `text-stripped`. (Superseded in 0.4.1: Figma's file browser thumbnails are drawn from `derivedTextData`, so Figtional now writes its own; see the 0.4.0 + `c60d61e` and `962c2dc` rows.)
 - The layer name doesn't follow the text by itself. In Figma, setting `characters` on a text layer whose `autoRename` is true also renames the layer, so `use_figma` must do that too (M8).
 
 ## Automated checks (no Figma involved)
