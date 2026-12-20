@@ -260,7 +260,7 @@ return { id: card.id };
   - frames, auto layout and layout sizing,
   - rectangles, ellipses (with arcs and rings), lines, polygons and stars,
   - groups (`figma.group`, `ungroup`), boolean operations (`union`, `subtract`, `intersect`, `exclude`) and `flatten`,
-  - text (content, fonts, sizes, ranges, truncation with `maxLines`),
+  - text (content, fonts, sizes, styled ranges, paragraphs, lists, decorations, hyperlinks, truncation with `maxLines`),
   - fills, strokes (caps, joins, dashes), effects, corner radii (also on vector paths) and smoothing, layout grids,
   - pages,
   - variables (collections, modes, values, binding to fills and spacing) and explicit modes per frame (e.g. light and dark),
@@ -268,7 +268,7 @@ return { id: card.id };
   - new images (`figma.createImage`, `createImageAsync` with `data:` URLs) and image fills,
   - SVG import (`figma.createNodeFromSvg`) and vectors (`createVector`, `vectorPaths`, `vectorNetwork`),
   - components and instances, component properties (text, boolean, instance swap), variants (`combineAsVariants`, `setProperties`) and `detachInstance`,
-  - text, visibility, fill, stroke, radius, effect, spacing and size changes inside instances,
+  - text (including styled ranges and every text property), visibility, fill, stroke, radius, effect, spacing and size changes inside instances,
   - `resize()` with constraints, `resizeWithoutConstraints()` and `rescale()`,
   - instance `overrides`, `resetOverrides()` and swapping `mainComponent`,
   - plugin data (`setPluginData`, `setSharedPluginData`),
@@ -305,7 +305,7 @@ figtional help <command>          # help for one command (or: figtional <command
 
 ## Limitations
 
-- **Plugin API subset.** `use_figma` supports a subset of the Plugin API. Not supported yet: prototype interactions, grid auto layout (`layoutMode = 'GRID'`), JPG/PDF export, `isExposedInstance`, FigJam and Slides APIs, and SVG text, images, gradients, masks and filters in `createNodeFromSvg` (SVG groups are flattened). Boolean operations Figtional creates are drawn from their operands; their exact outline is computed by Figma on import. `createImageAsync` only accepts `data:` URLs, because Figtional makes no network requests.
+- **Plugin API subset.** `use_figma` supports a subset of the Plugin API. Not supported yet: prototype interactions, grid auto layout (`layoutMode = 'GRID'`), JPG/PDF export, `isExposedInstance`, FigJam and Slides APIs, and SVG text, images, gradients, masks and filters in `createNodeFromSvg` (SVG groups are flattened). Boolean operations Figtional creates are drawn from their operands; their exact outline is computed by Figma on import. `createImageAsync` only accepts `data:` URLs, because Figtional makes no network requests. Text: variables can't be bound to part of a text (`setRangeBoundVariable`), paragraph spacing, paragraph indent, list spacing and wrap style apply to the whole text only, and edited text is drawn without hanging punctuation, with list indents approximated.
 - **Not a sandbox.** The `use_figma` runtime (Node's `vm`) keeps scripts away from `require`, files and the network by convention, but it is not a security boundary. The access boundary is the file scope you start Figtional with.
 - **Rendering.** Screenshots and the viewer are visually faithful but not pixel-identical to Figma. Background blur isn't drawn, angular/diamond gradients are approximated, and `cornerRadius` on vector paths rounds only corners between straight segments.
 - **Layers inside instances** can be resized and restyled, but not moved or rotated (`x`, `y`, `rotation` throw `NotSupportedInFigtional`). Figma keeps their positions as derived layout, not as overrides, and Figtional computes those positions from constraints and auto layout.

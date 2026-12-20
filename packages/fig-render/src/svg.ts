@@ -23,7 +23,9 @@ import {
   measureText,
   multiply,
   styleWeight,
-  applyTextCase,
+  layoutTextNode,
+  type TextLayout,
+  type TextRunStyle,
   textRunPath,
   outlineOf,
   subpathsToPathData,
@@ -454,107 +456,147 @@ function textXml(b: SvgBuilder, n: NodeChange): string {
     }
     return parts.join('');
   }
-  // Fallback: edited/new text without Figma's layout. Laid out with the same measurement as
-  // fig-model uses for text sizes, and drawn as outlines of the same installed font (so variable
-  // fonts get the right weight), one run per style: font, size, fill and decoration per range.
-  const raw: string = n.textData?.characters ?? '';
-  if (!raw) return '';
-  const chars = applyTextCase(raw, n.textCase);
-  const size = n.fontSize ?? 12;
-  const family = n.fontName?.family ?? 'Inter';
-  const style = n.fontName?.style ?? 'Regular';
-  const wrapWidth = n.textAutoResize === 'WIDTH_AND_HEIGHT' ? undefined : w;
-  const m = measureText(
-    chars,
-    { family, style, size, lineHeight: n.lineHeight, letterSpacing: n.letterSpacing },
-    wrapWidth,
-  );
+  // Fallback: edited/new text without Figma's layout. Laid out with the same layout as fig-model
+  // sizes text with (styles per range, paragraphs, lists), and drawn as outlines of the same
+  // installed fonts (so variable fonts get the right weight), one run per style.
+  if (!n.textData?.characters) return '';
+  const t = layoutTextNode(n);
   b.warnings.add('text without stored layout drawn with installed fonts');
-  if (m.substituted) b.warnings.add(fontWarning(`${family} ${style}`, m.fontFamily));
-  let truncatedAt = -1;
-  const lineH = Math.round(m.lineHeight);
+  if (t.substituted) b.warnings.add(fontWarning(t.substituted.requested, t.substituted.used));
+  let lines = t.lines;
   // Truncation (textTruncation ENDING): stop at maxLines, or at the box's height, and end the
   // last visible line with an ellipsis.
+  let ellipsisLine = -1;
   if (n.textTruncation === 'ENDING') {
-    const fit = Math.max(1, Math.floor((h + 0.01) / Math.max(lineH, 1)));
-    const keep = Math.min(m.lines.length, n.maxLines ?? fit, n.textAutoResize === 'NONE' ? fit : Infinity);
-    if (keep < m.lines.length) {
-      const last = m.lines[keep - 1]!;
-      let text = last.text;
-      const base = { family, style, size, letterSpacing: n.letterSpacing };
-      while (text && measureText(text.trimEnd() + '…', base).width > w) text = text.slice(0, -1);
-      m.lines.length = keep;
-      m.lines[keep - 1] = {
-        text: text.trimEnd() + '…',
-        width: measureText(text.trimEnd() + '…', base).width,
-      };
-      truncatedAt = chars.indexOf(last.text);
+    const fit = Math.max(1, lines.filter((l) => l.top + l.height <= h + 0.01).length);
+    const keep = Math.min(lines.length, n.maxLines ?? fit, n.textAutoResize === 'NONE' ? fit : Infinity);
+    if (keep < lines.length) {
+      lines = lines.slice(0, keep);
+      ellipsisLine = keep - 1;
     }
   }
-  const total = lineH * m.lines.length;
+  const last = lines[lines.length - 1];
+  const total = last ? last.top + last.height : 0;
   const vAlign = n.textAlignVertical ?? 'TOP';
   const top = vAlign === 'CENTER' ? (h - total) / 2 : vAlign === 'BOTTOM' ? h - total : 0;
   const align = n.textAlignHorizontal ?? 'LEFT';
-  const runStyle = (i: number) => {
-    const sid = charStyles[i] ?? 0;
-    const o = styleTable.get(sid);
-    return {
-      sid,
-      family: o?.fontName?.family ?? family,
-      style: o?.fontName?.style ?? style,
-      size: o?.fontSize ?? size,
-      letterSpacing: o?.letterSpacing ?? n.letterSpacing,
-      decoration: o?.textDecoration ?? n.textDecoration,
-    };
-  };
+  const width = (text: string, st: TextRunStyle) => measureText(text, st).width;
+  const attrs = (f: { fill: string; opacity: number } | undefined) =>
+    `fill="${f?.fill ?? '#000'}"${f && f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}`;
   const out: string[] = [];
-  let cursor = 0;
-  for (let li = 0; li < m.lines.length; li++) {
-    const line = m.lines[li]!;
-    // The truncated last line ends with "…", which isn't in the characters: take its styles from
-    // where the line started.
-    const found =
-      li === m.lines.length - 1 && truncatedAt >= 0 ? truncatedAt : chars.indexOf(line.text, cursor);
-    const start = found >= 0 ? found : cursor;
-    cursor = start + line.text.length;
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li]!;
     // Runs of characters with the same style.
-    const segs: { text: string; st: ReturnType<typeof runStyle> }[] = [];
+    const segs: { text: string; st: TextRunStyle }[] = [];
     for (let i = 0; i < line.text.length; i++) {
-      const st = runStyle(Math.min(start + i, chars.length - 1));
-      const last = segs[segs.length - 1];
-      if (last && JSON.stringify(last.st) === JSON.stringify(st)) last.text += line.text[i];
+      const st = t.styleAt(line.start + i);
+      const prev = segs[segs.length - 1];
+      if (prev && prev.st === st) prev.text += line.text[i];
       else segs.push({ text: line.text[i]!, st });
     }
-    const widths = segs.map((sg) => measureText(sg.text, sg.st).width);
+    const avail = w - line.indent;
+    if (li === ellipsisLine) {
+      const st = t.styleAt(line.start + Math.max(0, line.text.length - 1));
+      const sum = () => segs.reduce((a, sg) => a + width(sg.text, sg.st), 0);
+      const dots = width('…', st);
+      while (segs.length) {
+        const lastSeg = segs[segs.length - 1]!;
+        lastSeg.text = lastSeg.text.trimEnd();
+        if (!lastSeg.text) segs.pop();
+        else if (sum() + dots <= avail) break;
+        else lastSeg.text = lastSeg.text.slice(0, -1);
+      }
+      segs.push({ text: '…', st });
+    }
+    const widths = segs.map((sg) => width(sg.text, sg.st));
     const lineWidth = widths.reduce((a, c) => a + c, 0);
-    let x = align === 'CENTER' ? (w - lineWidth) / 2 : align === 'RIGHT' ? w - lineWidth : 0;
-    const baseline = top + lineH * li + m.ascent;
+    // Justified lines stretch their spaces, except a paragraph's last line.
+    let stretch = 0;
+    if (align === 'JUSTIFIED' && !line.lastOfParagraph && li !== ellipsisLine) {
+      const spaces = (line.text.trimEnd().match(/ /g) ?? []).length;
+      if (spaces) stretch = Math.max(0, avail - lineWidth) / spaces;
+    }
+    let x =
+      line.indent +
+      (align === 'CENTER' ? (avail - lineWidth) / 2 : align === 'RIGHT' ? avail - lineWidth : 0);
+    const baseline = top + line.top + line.ascent;
+    if (line.marker) {
+      const st = t.styleAt(line.start);
+      const mw = width(line.marker, st);
+      const d = textRunPath(line.marker, st, line.indent - mw - st.size * 0.4, baseline);
+      if (d) out.push(`<path d="${d}" ${attrs(fillFor(st.styleID))}/>`);
+    }
     for (let k = 0; k < segs.length; k++) {
       const sg = segs[k]!;
-      const d = textRunPath(sg.text, sg.st, x, baseline);
-      if (d === undefined) return legacyTextXml(n, m, fillFor(0), top, lineH, w);
-      const f = fillFor(sg.st.sid);
-      const fill = `fill="${f?.fill ?? '#000'}"${f && f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}`;
-      if (d) out.push(`<path d="${d}" ${fill}/>`);
-      if (sg.st.decoration === 'UNDERLINE' || sg.st.decoration === 'STRIKETHROUGH') {
-        const t = Math.max(1, sg.st.size / 16);
-        const y =
-          sg.st.decoration === 'UNDERLINE' ? baseline + sg.st.size * 0.12 : baseline - sg.st.size * 0.3;
-        out.push(`<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(widths[k]!)}" height="${fmt(t)}" ${fill}/>`);
+      const f = fillFor(sg.st.styleID);
+      // Pieces split at spaces, so justified text can widen them.
+      const pieces = stretch ? sg.text.split(/( +)/).filter(Boolean) : [sg.text];
+      const segX = x;
+      for (const piece of pieces) {
+        const d = textRunPath(piece, sg.st, x, baseline);
+        if (d === undefined) return legacyTextXml(n, t, fillFor(0), top, w);
+        if (d) out.push(`<path d="${d}" ${attrs(f)}/>`);
+        x += width(piece, sg.st) + (piece.startsWith(' ') ? stretch * piece.length : 0);
       }
-      x += widths[k]!;
+      out.push(...decorationXml(b, n, sg.st, segX, x - segX, baseline, f, w, h, attrs));
     }
   }
   return out.join('');
 }
 
+/** Underline or strikethrough of a run: style, thickness, offset and colour as set on the text. */
+function decorationXml(
+  b: SvgBuilder,
+  n: NodeChange,
+  st: TextRunStyle,
+  x: number,
+  width: number,
+  baseline: number,
+  textFill: { fill: string; opacity: number } | undefined,
+  w: number,
+  h: number,
+  attrs: (f: { fill: string; opacity: number } | undefined) => string,
+): string[] {
+  const o = (n.textData?.styleOverrideTable ?? []).find((s: any) => s.styleID === st.styleID) ?? {};
+  const pick = (f: string) => (o[f] !== undefined ? o[f] : n[f]);
+  const deco = pick('textDecoration');
+  if ((deco !== 'UNDERLINE' && deco !== 'STRIKETHROUGH') || width <= 0) return [];
+  const measure = (v: any, auto: number) =>
+    v?.units === 'PIXELS' ? v.value : v?.units === 'PERCENT' ? (v.value / 100) * st.size : auto;
+  const t = Math.max(0.5, measure(pick('textDecorationThickness'), Math.max(1, st.size / 16)));
+  const y =
+    deco === 'UNDERLINE'
+      ? baseline + measure(pick('textUnderlineOffset'), st.size * 0.12)
+      : baseline - st.size * 0.3;
+  const paints = (pick('textDecorationFillPaints') ?? []).filter((p: any) => p.visible !== false);
+  const f = paints.length ? (b.paintFill(paints[paints.length - 1], w, h) ?? textFill) : textFill;
+  const style = pick('textDecorationStyle') ?? 'SOLID';
+  if (style === 'DOTTED') {
+    const out: string[] = [];
+    for (let dx = 0; dx < width; dx += 2 * t)
+      out.push(
+        `<rect x="${fmt(x + dx)}" y="${fmt(y)}" width="${fmt(Math.min(t, width - dx))}" height="${fmt(t)}" ${attrs(f)}/>`,
+      );
+    return out;
+  }
+  if (style === 'WAVY') {
+    const half = 2 * t;
+    let d = `M${fmt(x)} ${fmt(y + t / 2)}`;
+    for (let dx = 0, up = true; dx < width; dx += half, up = !up)
+      d += ` q${fmt(half / 2)} ${fmt(up ? -t * 1.5 : t * 1.5)} ${fmt(Math.min(half, width - dx))} 0`;
+    return [
+      `<path d="${d}" fill="none" stroke="${f?.fill ?? '#000'}" stroke-width="${fmt(t)}"${f && f.opacity < 1 ? ` stroke-opacity="${fmt(f.opacity)}"` : ''}/>`,
+    ];
+  }
+  return [`<rect x="${fmt(x)}" y="${fmt(y)}" width="${fmt(width)}" height="${fmt(t)}" ${attrs(f)}/>`];
+}
+
 /** Last resort when no font is installed at all: SVG text in one style. */
 function legacyTextXml(
   n: NodeChange,
-  m: ReturnType<typeof measureText>,
+  t: TextLayout,
   f: { fill: string; opacity: number } | undefined,
   top: number,
-  lineH: number,
   w: number,
 ): string {
   const size = n.fontSize ?? 12;
@@ -563,8 +605,8 @@ function legacyTextXml(
   const align = n.textAlignHorizontal ?? 'LEFT';
   const anchor = align === 'CENTER' ? 'middle' : align === 'RIGHT' ? 'end' : 'start';
   const x = anchor === 'middle' ? w / 2 : anchor === 'end' ? w : 0;
-  const tspans = m.lines
-    .map((line, i) => `<tspan x="${fmt(x)}" y="${fmt(top + lineH * i + m.ascent)}">${esc(line.text)}</tspan>`)
+  const tspans = t.lines
+    .map((line) => `<tspan x="${fmt(x)}" y="${fmt(top + line.top + line.ascent)}">${esc(line.text)}</tspan>`)
     .join('');
   return (
     `<text font-family="${esc(family)}, sans-serif" font-size="${fmt(size)}" font-weight="${styleWeight(style)}"` +

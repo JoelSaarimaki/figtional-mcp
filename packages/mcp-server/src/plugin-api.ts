@@ -89,6 +89,23 @@ const SUBLAYER_OVERRIDES = [
   'paragraphIndent',
   'derivedTextData',
   'textAutoResize',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'textCase',
+  'textDecoration',
+  'textDecorationStyle',
+  'textDecorationSkipInk',
+  'textUnderlineOffset',
+  'textDecorationThickness',
+  'textDecorationFillPaints',
+  'textTruncation',
+  'maxLines',
+  'hyperlink',
+  'listSpacing',
+  'leadingTrim',
+  'hangingPunctuation',
+  'hangingList',
+  'textWrapStyle',
   'size',
   'minSize',
   'maxSize',
@@ -325,8 +342,9 @@ export function createFigmaApi(ctx: ApiContext) {
   function hasMember(target: any, p: string | symbol): boolean {
     if (!(p in target)) return false;
     if (typeof p !== 'string' || Object.prototype.hasOwnProperty.call(target, p)) return true;
+    // Own entries only: the table is a plain object, so `'toString' in node` must not find its methods.
     const types =
-      METHOD_TYPES[p] ??
+      (Object.hasOwn(METHOD_TYPES, p) ? METHOD_TYPES[p] : undefined) ??
       (/^(set|get)Range[A-Z]/.test(p) && typeof target[p] === 'function' ? ['TEXT'] : undefined);
     if (types) return types.includes(target.type);
     for (let o = Object.getPrototypeOf(target); o; o = Object.getPrototypeOf(o)) {
@@ -369,7 +387,7 @@ export function createFigmaApi(ctx: ApiContext) {
       if (bad.length) {
         throw new FigtionalUnsupported(
           `changing ${bad.join(', ')} on a layer inside an instance`,
-          'Supported overrides: characters, visible, fills, strokes, opacity, name, text, fill, stroke and effect styles, size (resize, rescale), stroke weights, corner radii, effects, auto-layout sizing, spacing and padding. Detach the instance or edit the main component instead.',
+          'Supported overrides: characters and every text property (styled ranges, alignment, case, decoration, paragraphs, lists, truncation), visible, fills, strokes, opacity, name, text, fill, stroke and effect styles, size (resize, rescale), stroke weights, corner radii, effects, auto-layout sizing, spacing and padding. Detach the instance or edit the main component instead.',
         );
       }
       session.setOverride(s, fields);

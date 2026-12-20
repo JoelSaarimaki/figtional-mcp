@@ -691,15 +691,54 @@ function applyConstraints(data: NodeChange, r: ParentResize, src: NodeChange, ke
   delete data.strokeGeometry;
 }
 
-const TEXT_LAYOUT_FIELDS = ['fontSize', 'fontName', 'lineHeight', 'letterSpacing', 'size'];
+/** Fields that change where glyphs (and decorations) go: Figma's stored layout is then stale. */
+const TEXT_LAYOUT_FIELDS = [
+  'fontSize',
+  'fontName',
+  'lineHeight',
+  'letterSpacing',
+  'size',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'textCase',
+  'textDecoration',
+  'textDecorationStyle',
+  'textDecorationSkipInk',
+  'textUnderlineOffset',
+  'textDecorationThickness',
+  'textDecorationFillPaints',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'leadingTrim',
+  'textTruncation',
+  'maxLines',
+  'textWrapStyle',
+];
 
 function textLayoutOverridden(src: NodeChange, data: NodeChange): boolean {
   if (data.type !== 'TEXT') return false;
   return TEXT_LAYOUT_FIELDS.some((f) => JSON.stringify(src[f]) !== JSON.stringify(data[f]));
 }
 
+/** Characters, character styles or paragraph types differ (glyph layout made for `a` is stale). */
 function textChanged(a: Record<string, any>, b: Record<string, any>): boolean {
-  return (a.textData?.characters ?? '') !== (b.textData?.characters ?? '');
+  const ta = a.textData ?? {};
+  const tb = b.textData ?? {};
+  if ((ta.characters ?? '') !== (tb.characters ?? '')) return true;
+  const ids = (t: any) => {
+    const list: number[] = t.characterStyleIDs ?? [];
+    return list.some((i) => i !== 0) ? JSON.stringify(list) : '';
+  };
+  const table = (t: any) => (ids(t) ? JSON.stringify(t.styleOverrideTable ?? []) : '');
+  // Plain paragraphs are the same whether or not lines are listed.
+  const paras = (t: any) => {
+    const list = (t.lines ?? []).map((l: any) => [l.lineType ?? 'PLAIN', l.indentationLevel ?? 0]);
+    return list.some(([type, level]: [string, number]) => type !== 'PLAIN' || level)
+      ? JSON.stringify(list)
+      : '';
+  };
+  return ids(ta) !== ids(tb) || table(ta) !== table(tb) || paras(ta) !== paras(tb);
 }
 
 export function isInternalPage(n: NodeChange): boolean {

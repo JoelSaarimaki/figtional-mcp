@@ -37,6 +37,9 @@ enum TextAutoResize { NONE = 0; WIDTH_AND_HEIGHT = 1; HEIGHT = 2; }
 enum TextAlignHorizontal { LEFT = 0; CENTER = 1; RIGHT = 2; JUSTIFIED = 3; }
 enum TextAlignVertical { TOP = 0; CENTER = 1; BOTTOM = 2; }
 enum NumberUnits { RAW = 0; PIXELS = 1; PERCENT = 2; }
+enum TextDecorationStyle { SOLID = 0; DOTTED = 1; WAVY = 2; }
+enum LeadingTrim { NONE = 0; CAP_HEIGHT = 1; }
+enum TextWrapStyle { AUTO = 0; BALANCE = 1; PRETTY = 2; }
 enum EffectType { INNER_SHADOW = 0; DROP_SHADOW = 1; FOREGROUND_BLUR = 2; BACKGROUND_BLUR = 3; }
 enum VariableResolvedDataType { BOOLEAN = 0; FLOAT = 1; STRING = 2; COLOR = 4; SYMBOL_ID = 7; TEXT_DATA = 9; }
 enum VariableDataType { BOOLEAN = 0; FLOAT = 1; STRING = 2; ALIAS = 3; COLOR = 4; SYMBOL_ID = 7; TEXT_DATA = 9; PROP_REF = 13; }
@@ -65,6 +68,7 @@ message Paint {
   float scale = 12; float rotation = 13; uint originalImageWidth = 14; uint originalImageHeight = 15;
 }
 message Effect { EffectType type = 1; Color color = 2; Vector offset = 3; float radius = 4; bool visible = 5; BlendMode blendMode = 6; float spread = 7; bool showShadowBehindNode = 8; }
+message Hyperlink { string url = 1; GUID guid = 2; bool openInNewTab = 3; }
 message FontName { string family = 1; string style = 2; string postscript = 3; }
 message TextLineData { string lineType = 1; uint styleId = 2; uint indentationLevel = 3; string sourceDirectionality = 4; uint listStartOffset = 5; bool isFirstLineOfList = 6; }
 message TextData { string characters = 1; TextLineData[] lines = 2; uint[] characterStyleIDs = 3; NodeChange[] styleOverrideTable = 4; }
@@ -125,6 +129,10 @@ message NodeChange {
   uint count = 113; float starInnerScale = 114; ArcData arcData = 115;
   ConstraintType horizontalConstraint = 116; ConstraintType verticalConstraint = 117; string sourceLibraryKey = 118;
   GUID overrideKey = 119;
+  TextDecorationStyle textDecorationStyle = 120; bool textDecorationSkipInk = 121; Number textUnderlineOffset = 122;
+  Number textDecorationThickness = 123; Paint[] textDecorationFillPaints = 124; Hyperlink hyperlink = 125;
+  float listSpacing = 126; LeadingTrim leadingTrim = 127; bool hangingPunctuation = 128; bool hangingList = 129;
+  TextWrapStyle textWrapStyle = 130;
 }
 enum ConstraintType { MIN = 0; CENTER = 1; MAX = 2; STRETCH = 3; SCALE = 4; FIXED_MIN = 5; FIXED_MAX = 6; }
 message VectorData { uint vectorNetworkBlob = 1; Vector normalizedSize = 2; }
