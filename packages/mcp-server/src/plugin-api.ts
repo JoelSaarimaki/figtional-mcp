@@ -1308,7 +1308,7 @@ export function createFigmaApi(ctx: ApiContext) {
         visible: true,
         opacity: 1,
         transform: { ...IDENTITY_T },
-        backgroundColor: { r: 0.9607843160629272, g: 0.9607843160629272, b: 0.9607843160629272, a: 1 },
+        backgroundColor: { r: 0.11764705926179886, g: 0.11764705926179886, b: 0.11764705926179886, a: 1 },
         backgroundEnabled: true,
         backgroundOpacity: 1,
       });

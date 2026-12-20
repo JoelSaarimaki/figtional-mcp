@@ -202,6 +202,30 @@ function openFace(face: FontFace): any {
   return f;
 }
 
+/** The installed fontkit font for a Figma font name (or its fallback), or undefined without fonts. */
+export function openFont(
+  family: string,
+  style: string,
+): { font: any; face: FontFace; substituted: boolean } | undefined {
+  const resolved = resolveFont(family, style);
+  return resolved
+    ? { font: openFace(resolved.face), face: resolved.face, substituted: resolved.substituted }
+    : undefined;
+}
+
+const digests = new Map<string, Uint8Array>();
+/** SHA-1 of a font file (Figma stores a 20-byte digest of the font with laid-out text). */
+export function fontFileDigest(path: string): Uint8Array {
+  let d = digests.get(path);
+  if (!d) {
+    const { createHash } = require('node:crypto');
+    const { readFileSync } = require('node:fs');
+    d = new Uint8Array(createHash('sha1').update(readFileSync(path)).digest());
+    digests.set(path, d);
+  }
+  return d;
+}
+
 export interface TextStyleInput {
   family: string;
   style: string;

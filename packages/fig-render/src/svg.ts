@@ -24,6 +24,7 @@ import {
   multiply,
   styleWeight,
   layoutTextNode,
+  textStyles,
   type TextLayout,
   type TextRunStyle,
   textRunPath,
@@ -420,9 +421,26 @@ function textXml(b: SvgBuilder, n: NodeChange): string {
   const glyphs = n.derivedTextData?.glyphs;
   const parts: string[] = [];
   if (glyphs?.length) {
+    // Truncated text keeps all its glyphs; those from truncationStartIndex on are hidden, and an
+    // ellipsis is drawn where the visible text ends.
+    const dtd = n.derivedTextData;
+    const cut: number | undefined = dtd.truncationStartIndex >= 0 ? dtd.truncationStartIndex : undefined;
+    const cutBottom = cut !== undefined && dtd.truncatedHeight >= 0 ? dtd.truncatedHeight : Infinity;
+    let ellipsis: { x: number; y: number; char: number } | undefined;
     // Group glyphs by style so each run is one <path>.
     const runs = new Map<number, string[]>();
     for (const g of glyphs) {
+      if (cut !== undefined) {
+        const hidden =
+          g.firstCharacter !== undefined ? g.firstCharacter >= cut : (g.position?.y ?? 0) > cutBottom;
+        if (hidden) continue;
+        if (g.firstCharacter !== undefined && (!ellipsis || g.firstCharacter > ellipsis.char))
+          ellipsis = {
+            x: (g.position?.x ?? 0) + (g.advance ?? 0) * (g.fontSize ?? n.fontSize ?? 12),
+            y: g.position?.y ?? 0,
+            char: g.firstCharacter,
+          };
+      }
       if (g.commandsBlob === undefined) continue; // spaces, emoji images
       const blob = b.doc.blobs[g.commandsBlob];
       if (!blob) continue;
@@ -435,7 +453,8 @@ function textXml(b: SvgBuilder, n: NodeChange): string {
         g.position?.x ?? 0,
         g.position?.y ?? 0,
       );
-      const style = charStyles[g.firstCharacter ?? 0] ?? 0;
+      // List markers have no character; Figma stores their style instead.
+      const style = g.firstCharacter !== undefined ? (charStyles[g.firstCharacter] ?? 0) : (g.styleID ?? 0);
       let list = runs.get(style);
       if (!list) runs.set(style, (list = []));
       list.push(d);
@@ -447,13 +466,29 @@ function textXml(b: SvgBuilder, n: NodeChange): string {
         `<path d="${ds.join('')}" fill="${f.fill}"${f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}/>`,
       );
     }
-    for (const deco of n.derivedTextData?.decorations ?? []) {
-      const f = fillFor(deco.styleID ?? 0);
-      if (!f) continue;
-      for (const r of deco.rects ?? []) {
+    if (ellipsis) {
+      const st = textStyles(n).styleAt(ellipsis.char);
+      const d = textRunPath('…', st, ellipsis.x, ellipsis.y);
+      const f = fillFor(charStyles[ellipsis.char] ?? 0);
+      if (d && f)
         parts.push(
-          `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(r.w)}" height="${fmt(r.h)}" fill="${f.fill}"${f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}/>`,
+          `<path d="${d}" fill="${f.fill}"${f.opacity < 1 ? ` fill-opacity="${fmt(f.opacity)}"` : ''}/>`,
         );
+    }
+    for (const deco of n.derivedTextData?.decorations ?? []) {
+      const o = styleTable.get(deco.styleID ?? 0);
+      // A decoration colour of its own, or the text's.
+      const own = (o?.textDecorationFillPaints ?? n.textDecorationFillPaints ?? []).filter(
+        (p: any) => p.visible !== false,
+      );
+      const f = own.length
+        ? (b.paintFill(own[own.length - 1], w, h) ?? fillFor(deco.styleID ?? 0))
+        : fillFor(deco.styleID ?? 0);
+      if (!f) continue;
+      const style = o?.textDecorationStyle ?? n.textDecorationStyle ?? 'SOLID';
+      for (const r of deco.rects ?? []) {
+        if (r.y > cutBottom) continue;
+        parts.push(...decorationShapes(style, r.x, r.y, r.w, r.h, f));
       }
     }
     return parts.join('');
@@ -572,7 +607,20 @@ function decorationXml(
       : baseline - st.size * 0.3;
   const paints = (pick('textDecorationFillPaints') ?? []).filter((p: any) => p.visible !== false);
   const f = paints.length ? (b.paintFill(paints[paints.length - 1], w, h) ?? textFill) : textFill;
-  const style = pick('textDecorationStyle') ?? 'SOLID';
+  return decorationShapes(pick('textDecorationStyle') ?? 'SOLID', x, y, width, t, f, attrs);
+}
+
+/** An underline or strikethrough at x, y (its top), `width` long and `t` thick, in its style. */
+function decorationShapes(
+  style: string,
+  x: number,
+  y: number,
+  width: number,
+  t: number,
+  f: { fill: string; opacity: number } | undefined,
+  attrs: (f: { fill: string; opacity: number } | undefined) => string = (p) =>
+    `fill="${p?.fill ?? '#000'}"${p && p.opacity < 1 ? ` fill-opacity="${fmt(p.opacity)}"` : ''}`,
+): string[] {
   if (style === 'DOTTED') {
     const out: string[] = [];
     for (let dx = 0; dx < width; dx += 2 * t)

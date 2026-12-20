@@ -148,3 +148,40 @@ describe('thumbnails', () => {
     a.close();
   });
 });
+
+describe('stored text layout', () => {
+  it('new text and text overrides in instances get glyphs, as Figma stores them', async () => {
+    const call = await connect(new Workspace({ sources: [{ dir, writable: true }] }));
+    const key = (await call('create_new_file', { ...create, fileName: 'Text' })).json().file_key;
+    const r = await call('use_figma', {
+      fileKey: key,
+      code: `await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+        const t = figma.createText(); t.characters = 'Hello world'; t.fontSize = 20;
+        const c = figma.createComponent(); c.layoutMode = 'HORIZONTAL';
+        const label = figma.createText(); label.characters = 'ab'; c.appendChild(label);
+        const i = c.createInstance(); i.x = 300;
+        i.findOne((n) => n.type === 'TEXT').characters = 'A longer label';
+        return { t: t.id, i: i.id };`,
+    });
+    expect(r.isError, r.text).toBe(false);
+    const ids = r.json();
+    const a = open(join(dir, 'Text.fig'));
+    const doc = FigDocument.fromArchive(a);
+    const t = doc.getNodeById(ids.t)!.data;
+    const d = t.derivedTextData;
+    // "Hello world": 10 glyphs (the space has no outline), on one baseline.
+    expect(d.glyphs.map((g: any) => g.firstCharacter)).toEqual([0, 1, 2, 3, 4, 6, 7, 8, 9, 10]);
+    expect(d.glyphs.every((g: any) => doc.message.blobs![g.commandsBlob]?.bytes.length > 0)).toBe(true);
+    expect(d.baselines).toHaveLength(1);
+    expect(d.layoutSize).toEqual({ x: t.size.x, y: t.size.y });
+    expect(d.fontMetaData[0].key).toEqual({ family: 'Inter', style: 'Regular', postscript: '' });
+    expect(d.fontMetaData[0].fontDigest).toHaveLength(20);
+    // The two "l"s share one outline.
+    expect(d.glyphs[2].commandsBlob).toBe(d.glyphs[3].commandsBlob);
+    const inst = doc.getNodeById(ids.i)!;
+    const derived = (inst.data.derivedSymbolData ?? []).filter((e: any) => e.derivedTextData);
+    expect(derived).toHaveLength(1);
+    expect(derived[0].derivedTextData.glyphs).toHaveLength(12);
+    a.close();
+  });
+});

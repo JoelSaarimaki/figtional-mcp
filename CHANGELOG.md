@@ -8,7 +8,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Added
 
-- `create_new_file`, as in Figma MCP: creates an empty design file in a writable folder of the session and returns its file key, ready for `use_figma` and the other tools. Get `planKey` from `whoami`; with several writable folders, `projectId` names the folder. FigJam and Slides files aren't supported.
+- `create_new_file`, as in Figma MCP: creates an empty design file in a writable folder of the session and returns its file key, ready for `use_figma` and the other tools. Get `planKey` from `whoami`; with several writable folders, `projectId` names the folder. FigJam and Slides files aren't supported. New files, and pages made with `figma.createPage()`, have Figma's current default canvas colour, #1E1E1E.
+- Text created or changed by `use_figma` is stored with its laid-out glyphs, as Figma stores text. Figma lays text out again in the editor, but draws file browser thumbnails from the stored glyphs, so this text was missing from thumbnails after an import.
 - Files saved by `use_figma` get a new thumbnail when the first page changed, drawn as Figma draws export thumbnails, so an imported file no longer shows its old preview until Figma updates it.
 
 ### Fixed

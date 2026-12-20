@@ -46,7 +46,18 @@ Status (0.2.0): 5 reference exports, `fig-kiwi` versions **101** and **106**, sc
 
 **Thumbnail (verified against the 5 references):** the first page's visible top-level layers, the area being the union of their bounding boxes (`render_coordinates`), scaled so the longer side is 400 px (`thumbnail_size`). Outside the layers the PNG is transparent; the page colour is only recorded as `background_color`. A custom thumbnail ("Set as thumbnail" on a frame) is **not** in the export: a file with one still carries the whole-page thumbnail and no marker on the frame (checked with an export that has one). Figtional redraws the thumbnail this way when an edit changes the first page.
 
-**New files:** a blank Figma design file holds three nodes: the `DOCUMENT` (0:0), the page "Page 1" (0:1, `parentIndex` position `!`) and the hidden "Internal Only Canvas" (0:2, `internalOnly`, position `~`). Figtional writes new files with a schema taken from a Figma export (`packages/fig-format/src/figma-schema.ts`, regenerated with `scripts/make-figma-schema.mjs`).
+**New files:** the canvas colour of a new file is #1E1E1E (`backgroundColor` 30/255). A blank Figma design file holds three nodes: the `DOCUMENT` (0:0), the page "Page 1" (0:1, `parentIndex` position `!`) and the hidden "Internal Only Canvas" (0:2, `internalOnly`, position `~`). Figtional writes new files with a schema taken from a Figma export (`packages/fig-format/src/figma-schema.ts`, regenerated with `scripts/make-figma-schema.mjs`).
+
+**Stored text layout (`derivedTextData`, verified against the references):** Figma stores laid-out text with each text node; Figma's editor lays text out again, but file browser thumbnails are drawn from it (text without it was missing there after an import). Fields:
+- `layoutSize`: the text box size.
+- `baselines[]`, one per line: `position` (x where the line starts, y of the baseline), `width`, `lineY` (top of the line), `lineHeight`, `lineAscent`, `firstCharacter`, `endCharacter` (exclusive, the line break included).
+- `glyphs[]`: `commandsBlob` (the outline as a path blob in **em units, y up**; glyphs of the same outline share a blob), `position` (pen position on the baseline, px), `fontSize`, `firstCharacter`, `advance` (em), `rotation` 0. Blank glyphs (spaces) have **no entry**. List markers have `styleID` instead of `firstCharacter`.
+- `fontMetaData[]` per font used: `key` `{ family, style, postscript: "" }`, `fontLineHeight` (natural line height in em), `fontDigest` (20 bytes; Figtional writes the SHA-1 of the installed font file), `fontStyle` (`NORMAL`/`ITALIC`), `fontWeight`.
+- `decorations[]` (underline, strikethrough): `{ rects: [{ x, y, w, h }], styleID }`, y being the top of the line.
+- `derivedLines[]`: `{ directionality: "LTR" }` per line. `logicalIndexToCharacterOffsetMap`: the x of each character. `hyperlinkBoxes` appear with links.
+- Truncation: all glyphs are kept; `truncationStartIndex` is the first hidden character and `truncatedHeight` the bottom of the last visible line (both -1 when the text isn't truncated).
+
+Text inside an instance keeps its layout in the instance's `derivedSymbolData` entry for that layer. Figtional writes all of this, from the installed fonts, for text it creates or changes.
 
 **Groups with a NaN size:** some exports store a group (`FRAME` with `resizeToFit`) with `size` `{ x: NaN, y: NaN }`. A group spans its children, so Figtional takes the size from them.
 

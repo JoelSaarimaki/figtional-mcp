@@ -5,11 +5,11 @@ import { renderSvg } from './svg.js';
 /** Longest side of a file thumbnail, in px (as in Figma's exports). */
 export const THUMBNAIL_SIZE = 400;
 
-/** Page background of a new Figma file (#F5F5F5). */
+/** Page background of a new Figma file (#1E1E1E). */
 export const DEFAULT_PAGE_BACKGROUND = {
-  r: 0.9607843160629272,
-  g: 0.9607843160629272,
-  b: 0.9607843160629272,
+  r: 0.11764705926179886,
+  g: 0.11764705926179886,
+  b: 0.11764705926179886,
   a: 1,
 };
 

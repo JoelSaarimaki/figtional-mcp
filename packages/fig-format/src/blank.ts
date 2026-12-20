@@ -7,8 +7,8 @@ import { METHOD_DEFLATE, METHOD_STORED, writeZip } from './zip.js';
 
 const IDENTITY = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 };
 
-/** Page background of a new Figma file (#F5F5F5). */
-const PAGE_BACKGROUND = { r: 0.9607843160629272, g: 0.9607843160629272, b: 0.9607843160629272, a: 1 };
+/** Page background of a new Figma file (#1E1E1E). */
+const PAGE_BACKGROUND = { r: 0.11764705926179886, g: 0.11764705926179886, b: 0.11764705926179886, a: 1 };
 
 /**
  * The bytes of a new, empty .fig file named `name`: the document, one page ("Page 1") and the

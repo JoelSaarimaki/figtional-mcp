@@ -256,7 +256,7 @@ return { id: card.id };
 
 - **Saved immediately.** Each successful call is saved to the file (or to `--out`), as Figma applies edits live. When the first page changed, the file's thumbnail is redrawn as Figma draws it, so the file shows the right preview when you import it into Figma.
 - **All or nothing.** A call that throws changes nothing. (Figma can leave partial edits behind; Figtional doesn't.)
-- **Laid out like Figma.** Text is measured with your installed fonts and auto layout is recalculated immediately, so sizes read in the same script, screenshots and the viewer show the result. Figma recalculates text layout itself when you import the file.
+- **Laid out like Figma.** Text is measured with your installed fonts and auto layout is recalculated immediately, so sizes read in the same script, screenshots and the viewer show the result. Edited text is stored with its glyph outlines, as Figma stores text, so it also shows in Figma's file thumbnails; Figma recalculates text layout itself when you open the imported file.
 - **Supported:**
   - frames, auto layout and layout sizing,
   - rectangles, ellipses (with arcs and rings), lines, polygons and stars,
