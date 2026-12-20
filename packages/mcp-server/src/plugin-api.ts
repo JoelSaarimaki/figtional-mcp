@@ -325,8 +325,7 @@ export function createFigmaApi(ctx: ApiContext) {
     if (stackProps(d)) {
       fields.stackPrimarySizing = 'FIXED';
       // An override must say so; on the node itself a missing field is FIXED.
-      if (sublayer) fields.stackCounterSizing = 'FIXED';
-      else delete d.stackCounterSizing;
+      fields.stackCounterSizing = sublayer ? 'FIXED' : undefined;
     }
     if (node.type === 'TEXT' && d.textAutoResize === 'WIDTH_AND_HEIGHT') fields.textAutoResize = 'NONE';
     if (node.type === 'TEXT') requireFonts(d);
@@ -397,7 +396,11 @@ export function createFigmaApi(ctx: ApiContext) {
       return;
     }
     const raw = session.raw(id);
-    Object.assign(raw, fields);
+    // An undefined value removes the field (on a node, a missing sizing field has a meaning).
+    for (const [k, v] of Object.entries(fields)) {
+      if (v === undefined) delete raw[k];
+      else raw[k] = v;
+    }
     if (opts.text) session.markText(id);
     else session.markDirty(id);
     const rootFields = Object.keys(fields).filter((f) => (INSTANCE_FIELDS as readonly string[]).includes(f));
@@ -428,7 +431,14 @@ export function createFigmaApi(ctx: ApiContext) {
   const recordRootOverride = (inst: NodeChange, fields: string[]) => {
     const entry = rootOverrideOf(inst, true);
     if (!entry) return;
-    for (const f of fields) entry[f] = structuredClone(inst[f]);
+    for (const f of fields) {
+      if (inst[f] !== undefined) entry[f] = structuredClone(inst[f]);
+      // A missing sizing field on the node is hug (primary axis) or fixed (counter axis); the
+      // override states it, or Figma takes the component's value when it lays the instance out.
+      else if (f === 'stackPrimarySizing') entry[f] = 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE';
+      else if (f === 'stackCounterSizing') entry[f] = 'FIXED';
+      else delete entry[f];
+    }
   };
   const propagateRootFields = (symbol: NodeChange, fields: string[]) => {
     const symId = guidToString(symbol.guid);
