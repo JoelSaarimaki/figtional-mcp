@@ -6,6 +6,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.1]
+
 ### Added
 
 - `create_new_file`, as in Figma MCP: creates an empty design file in a writable folder of the session and returns its file key, ready for `use_figma` and the other tools. Get `planKey` from `whoami`; with several writable folders, `projectId` names the folder. FigJam and Slides files aren't supported. New files, and pages made with `figma.createPage()`, have Figma's current default canvas colour, #1E1E1E.
@@ -210,7 +212,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...development
+[0.4.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.2...v0.3.3
