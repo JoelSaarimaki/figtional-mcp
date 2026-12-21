@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -92,8 +92,8 @@ describe('viewer server', () => {
     const index = await get('/');
     expect(index.type).toContain('text/html');
     expect(await json('/api/files')).toEqual([
-      { key: 'a', name: 'Viewer Test', writable: false },
-      { key: 'sections', name: 'Sections', writable: false },
+      { key: 'a', file: 'a.fig', name: 'Viewer Test', writable: false },
+      { key: 'sections', file: 'sections.fig', name: 'Sections', writable: false },
     ]);
     expect((await get('/api/file?file=secret')).status).toBe(404);
     expect((await get('/../secret.fig')).status).toBe(404);
@@ -147,5 +147,30 @@ describe('viewer server', () => {
       req.end();
     });
     expect(post).toBe(405);
+  });
+});
+
+describe('file list', () => {
+  it('lists files by their path in the folder, apart from the name stored in them', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'figtional-viewer-list-'));
+    try {
+      mkdirSync(join(root, 'Backups'));
+      writeFileSync(join(root, 'Plan.fig'), syntheticFig({ fileName: 'Plan' }));
+      writeFileSync(join(root, 'Backups', 'Plan (old).fig'), syntheticFig({ fileName: 'Plan' }));
+      const s = createViewerServer(new Workspace({ sources: [{ dir: root, recursive: true }] }));
+      await new Promise<void>((resolve) => s.listen(0, resolve));
+      try {
+        const res = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/api/files`);
+        const files = (await res.json()) as { file: string; name: string }[];
+        expect(files.map((f) => [f.file, f.name]).sort()).toEqual([
+          ['Backups/Plan (old).fig', 'Plan'],
+          ['Plan.fig', 'Plan'],
+        ]);
+      } finally {
+        s.close();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

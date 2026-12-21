@@ -287,7 +287,8 @@ figtional serve ./designs/App.fig     # one file
 figtional serve --port 4000 ./designs/
 ```
 
-- **Top bar:** file switcher, page selector, zoom with **Fit all**, the **Prototype** toggle (connection arrows), **Present** (click through prototype flows; a basic version of Figma's prototype player) and **Show UI** (uncheck it to hide the side panels and see only the canvas).
+- **Top bar:** file switcher, which lists files by their path in the folder (copies of a file often share the name stored in them, shown next to the switcher), zoom with **Fit all** and **Show UI** (uncheck it to hide the side panels and see only the canvas).
+- **Second row:** page selector, the **Prototype** toggle (connection arrows) and **Present** (click through prototype flows; a basic version of Figma's prototype player).
 - **Left:** the layer tree. **Right:** the inspect panel (position, auto layout, fills, text, components, variables, prototype) and a **File** tab with variables per mode and styles.
 - **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll to zoom. Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 (or **Fit all**) zooms to fit everything, Shift+2 zooms to the selection.
 - **Links:** `?file=<key>&page=<id>&node-id=1-4`, plus `&proto=1`, `&present=1` or `&ui=0` (side panels hidden).

@@ -3,6 +3,7 @@
  * over the same Workspace (source scoping) as the MCP server. Binds to 127.0.0.1 only.
  */
 import { readFileSync, statSync } from 'node:fs';
+import { basename, isAbsolute, relative, sep } from 'node:path';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
@@ -48,6 +49,16 @@ class HttpError extends Error {
   ) {
     super(message);
   }
+}
+
+/**
+ * How the viewer lists a file: its path inside the folder source it came from (with forward
+ * slashes), or its file name for a file source. The name stored in the file is shown apart from it,
+ * as copies of one file share that name.
+ */
+function fileLabel(f: { path: string; source: string }): string {
+  const rel = relative(f.source, f.path);
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.split(sep).join('/') : basename(f.path);
 }
 
 const LABELLED = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'SECTION']);
@@ -137,7 +148,9 @@ export function createViewerServer(workspace: Workspace, opts: ViewerOptions = {
 
   const routes: Record<string, (url: URL) => unknown> = {
     '/api/files': () =>
-      workspace.listFiles().map((f) => ({ key: f.key, name: f.name, writable: f.writable })),
+      workspace
+        .listFiles()
+        .map((f) => ({ key: f.key, file: fileLabel(f), name: f.name, writable: f.writable })),
 
     '/api/file': (url) => {
       const { entry, doc, version } = file(url);

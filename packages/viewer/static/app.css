@@ -72,13 +72,41 @@ select:focus {
   color: #fff;
 }
 .topbar button:hover,
-.topbar select:hover {
+.topbar select:hover,
+.subbar button:hover,
+.subbar select:hover {
   background: #3d3d3d;
 }
-.topbar select {
+.topbar select,
+.subbar select {
   color: #fff;
 }
+/* Second row: what belongs to the open file (its pages, prototype and presenting). */
+.subbar {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  background: #383838;
+  color: #fff;
+}
+#file-select {
+  max-width: 420px;
+}
+.file-single {
+  padding: 0 6px;
+}
+.stored-name {
+  color: #b3b3b3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
 .topbar select option,
+.subbar select option,
 .present-bar select option {
   /* The list is drawn by the browser; give its items the bar's colours so they read on it. */
   background: #2c2c2c;
@@ -110,7 +138,7 @@ select:focus {
 .layout {
   display: grid;
   grid-template-columns: 240px 1fr 272px;
-  height: calc(100% - 40px);
+  height: calc(100% - 72px); /* top bar (40 px) and second row (32 px) */
 }
 /* "Show UI" unchecked: only the canvas. */
 .layout.no-ui {

@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Changed
+
+- Viewer: the file switcher lists files by their path in the folder (for example `Backups/Plan (old).fig`) instead of the name stored in them, which copies of a file share. The stored name is shown beside it. The page selector, **Prototype** and **Present** moved to a second row under the top bar, which had run out of room.
+
 ### Fixed
 
 - `use_figma`: auto-height text inside an instance that layout made wider or narrower (for example a fill-width value whose neighbours were hidden) kept the height measured at its old width, so short text could wrap onto two lines. Its height is measured again at the new width, as for text outside instances.
