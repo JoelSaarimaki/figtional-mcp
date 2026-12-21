@@ -50,6 +50,24 @@ class HttpError extends Error {
   }
 }
 
+const LABELLED = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'SECTION']);
+
+/**
+ * The names drawn on the canvas, as in Figma: frames, components, instances and sections at the
+ * top level of the page or directly inside a section (at any depth of sections), never layers
+ * inside a frame.
+ */
+function canvasLabels(
+  nodes: readonly SceneNode[],
+): { id: string; name: string; type: string; frame: ReturnType<typeof box> }[] {
+  return nodes
+    .filter((n) => n.visible && LABELLED.has(n.type))
+    .flatMap((n) => [
+      { id: n.id, name: n.name, type: n.type, frame: box(n.absoluteBoundingBox) },
+      ...(n.type === 'SECTION' ? canvasLabels(n.children) : []),
+    ]);
+}
+
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const box = (b: { x: number; y: number; width: number; height: number }) => ({
   x: r2(b.x),
@@ -183,10 +201,10 @@ export function createViewerServer(workspace: Workspace, opts: ViewerOptions = {
             id: c.id,
             name: c.name,
             type: c.type,
-            labelled: ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'SECTION'].includes(c.type),
             bounds: box(renderBounds(c)),
             frame: box(c.absoluteBoundingBox),
           })),
+        labels: canvasLabels(page.children),
         flows: prototypeFlows(page),
         device: prototypeDevice(page),
       };

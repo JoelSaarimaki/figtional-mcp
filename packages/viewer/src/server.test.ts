@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Workspace } from '@figtional/mcp-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { syntheticFig } from '../../../test/synthetic.js';
+import { syntheticFig, syntheticMessage } from '../../../test/synthetic.js';
 import { createViewerServer } from './index.js';
 
 let dir: string;
@@ -16,7 +16,13 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'figtional-viewer-'));
   writeFileSync(join(dir, 'a.fig'), syntheticFig({ fileName: 'Viewer Test' }));
   writeFileSync(join(dir, 'secret.fig'), syntheticFig());
-  server = createViewerServer(new Workspace({ sources: [{ file: join(dir, 'a.fig') }] }));
+  writeFileSync(
+    join(dir, 'sections.fig'),
+    syntheticFig({ fileName: 'Sections', message: sectionsMessage() }),
+  );
+  server = createViewerServer(
+    new Workspace({ sources: [{ file: join(dir, 'a.fig') }, { file: join(dir, 'sections.fig') }] }),
+  );
   await new Promise<void>((resolve) => server.listen(0, resolve));
   port = (server.address() as AddressInfo).port;
 });
@@ -24,6 +30,38 @@ afterAll(() => {
   server.close();
   rmSync(dir, { recursive: true, force: true });
 });
+
+/** Page 1 of the synthetic file with a section holding a frame, an instance and a nested section. */
+function sectionsMessage() {
+  const msg = syntheticMessage();
+  const g = (localID: number) => ({ sessionID: 2, localID });
+  const node = (
+    localID: number,
+    type: string,
+    name: string,
+    parent: number,
+    position: string,
+    x: number,
+  ) => ({
+    guid: g(localID),
+    phase: 'CREATED',
+    type,
+    name,
+    parentIndex: { guid: parent ? g(parent) : { sessionID: 0, localID: 1 }, position },
+    visible: true,
+    size: { x: 100, y: 100 },
+    transform: { m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: 0 },
+  });
+  msg.nodeChanges.push(
+    node(1, 'SECTION', 'Section', 0, '$', 1000),
+    node(2, 'FRAME', 'In section', 1, '!', 10),
+    node(3, 'FRAME', 'In frame', 2, '!', 10),
+    node(4, 'SECTION', 'Inner section', 1, '"', 20),
+    node(5, 'FRAME', 'In inner section', 4, '!', 10),
+    node(6, 'ROUNDED_RECTANGLE', 'Shape', 1, '#', 30),
+  );
+  return msg;
+}
 
 function get(path: string, host = '127.0.0.1') {
   return new Promise<{ status: number; type: string; body: Buffer }>((resolve, reject) => {
@@ -53,7 +91,10 @@ describe('viewer server', () => {
   it('serves the client and only configured files', async () => {
     const index = await get('/');
     expect(index.type).toContain('text/html');
-    expect(await json('/api/files')).toEqual([{ key: 'a', name: 'Viewer Test', writable: false }]);
+    expect(await json('/api/files')).toEqual([
+      { key: 'a', name: 'Viewer Test', writable: false },
+      { key: 'sections', name: 'Sections', writable: false },
+    ]);
     expect((await get('/api/file?file=secret')).status).toBe(404);
     expect((await get('/../secret.fig')).status).toBe(404);
   });
@@ -63,6 +104,9 @@ describe('viewer server', () => {
     expect(info.pages).toEqual([{ id: '0:1', name: 'Page 1', divider: false }]);
     const page = await json('/api/page?file=a&page=0:1');
     expect(page.items.map((i: any) => i.name)).toEqual(['Screen']); // hidden frame skipped
+    expect(page.labels).toEqual([
+      { id: '1:2', name: 'Screen', type: 'FRAME', frame: { x: 0, y: 0, w: 390, h: 800 } },
+    ]);
     const kids = await json('/api/children?file=a&node=1:2');
     expect(kids.map((k: any) => k.name)).toEqual(['Photo', 'Title']);
     const node = await json('/api/node?file=a&node=1-4');
@@ -72,6 +116,18 @@ describe('viewer server', () => {
       path: ['0:1', '1:2'],
       text: { characters: 'Hello' },
     });
+  });
+
+  it('names frames on the canvas at the top level and inside sections, not inside frames', async () => {
+    const page = await json('/api/page?file=sections&page=0:1');
+    expect(page.labels.map((l: any) => l.name)).toEqual([
+      'Screen',
+      'Section',
+      'In section',
+      'Inner section',
+      'In inner section',
+    ]);
+    expect(page.labels.find((l: any) => l.name === 'In inner section').frame).toMatchObject({ x: 1030 });
   });
 
   it('hit-tests: top level by default, deepest with deep=1', async () => {

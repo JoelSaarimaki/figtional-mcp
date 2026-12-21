@@ -78,8 +78,11 @@ select:focus {
 .topbar select {
   color: #fff;
 }
-.topbar select option {
-  color: var(--text);
+.topbar select option,
+.present-bar select option {
+  /* The list is drawn by the browser; give its items the bar's colours so they read on it. */
+  background: #2c2c2c;
+  color: #fff;
 }
 .brand {
   font-weight: 600;
@@ -220,6 +223,10 @@ select:focus {
 }
 .label.selected {
   color: var(--accent);
+}
+/* Components, component sets and instances are named in lilac, as in the outline. */
+.label.component {
+  color: var(--component);
 }
 .sel {
   position: absolute;
@@ -365,9 +372,6 @@ table.vars th {
 }
 .present-bar select {
   color: #fff;
-}
-.present-bar select option {
-  color: var(--text);
 }
 .present-stage {
   flex: 1;
