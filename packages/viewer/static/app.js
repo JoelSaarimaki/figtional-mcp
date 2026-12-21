@@ -69,9 +69,7 @@ async function init() {
   state.files = await api('files');
   const fs = $('file-select');
   // Files are listed by their path: copies of one file share the name stored in them.
-  fs.replaceChildren(
-    ...state.files.map((f) => el('option', { value: f.key, title: `Name in file: ${f.name}` }, f.file)),
-  );
+  fs.replaceChildren(...state.files.map((f) => el('option', { value: f.key, title: f.name }, f.file)));
   fs.hidden = state.files.length < 2;
   $('file-single').hidden = state.files.length !== 1;
   if (!state.files.length) {
@@ -100,7 +98,7 @@ async function openFile(key, pageId, nodeId, { keepView = false } = {}) {
   state.version = state.info.version;
   const entry = state.files.find((f) => f.key === key);
   $('file-single').textContent = entry.file;
-  $('stored-name').textContent = `Name in file: ${state.info.name}`;
+  $('stored-name').textContent = state.info.name;
   document.title = `${entry.file} · Figtional`;
   const ps = $('page-select');
   ps.replaceChildren(
