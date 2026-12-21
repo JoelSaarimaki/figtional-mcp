@@ -157,4 +157,22 @@ describe('nested instances changed by an enclosing instance', () => {
     // Without the override the nested instance's own layout still holds.
     expect(doc.getNodeById('I5:2;2:2')!.data.derivedTextData).toBe(layout);
   });
+
+  it("drops the component's outlines of a layer resized by an override without new ones", () => {
+    const doc = nestedDoc();
+    const row = doc.message.nodeChanges.find((n) => n.name === 'Row' && n.type === 'INSTANCE')!;
+    const icon = doc.message.nodeChanges.find((n) => n.guid.sessionID === 5 && n.guid.localID === 2)!;
+    icon.fillGeometry = [{ windingRule: 'NONZERO', commandsBlob: 0 }];
+    row.symbolData.symbolOverrides = [{ guidPath: { guids: [g(5, 2)] }, size: { x: 32, y: 32 } }];
+    doc.reindex();
+    const resized = doc.getNodeById('I6:1;5:2')!;
+    expect(resized.width).toBe(32);
+    expect(resized.data.fillGeometry).toBeUndefined(); // the 12×12 outline would clip its content
+    // With Figma's outlines for the new size, those are used.
+    row.derivedSymbolData = [
+      { guidPath: { guids: [g(5, 2)] }, fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: 1 }] },
+    ];
+    doc.reindex();
+    expect(doc.getNodeById('I6:1;5:2')!.data.fillGeometry[0].commandsBlob).toBe(1);
+  });
 });

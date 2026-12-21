@@ -15,3 +15,4 @@ export * from './outline.js';
 export * from './constraints.js';
 export * from './rescale.js';
 export * from './text-glyphs.js';
+export * from './copy-between.js';

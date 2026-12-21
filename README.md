@@ -12,7 +12,7 @@ It also includes a read-only **web viewer** that shows `.fig` files the way Figm
 
 ![The Figtional viewer showing the "Responsive example" file: layer tree on the left, four mobile and tablet screens on the canvas with one card selected, and the inspect panel with its auto layout, fill and prototype settings on the right](docs/images/viewer.png)
 
-> **Status:** version 0.4.2, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
+> **Status:** version 0.4.3, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
 
 ## Contents
 
@@ -221,7 +221,8 @@ figtional mcp --extra-tools ./designs/                   # also enable Figtional
 - **Read-only by default.** `--writable` allows `use_figma` edits. Each saved edit keeps the previous version as `<file>.fig.bak`, or use `--out <dir>` to leave the originals untouched.
 - **New files.** `create_new_file` creates an empty design file in a writable folder (`figtional mcp --writable ./designs/`), named after `fileName` (with " (2)" etc. when the name is taken). With several writable folders, pass the folder as `projectId`. Only design files can be created; FigJam and Slides can't. New files use Figma's current default canvas colour, #1E1E1E.
 - **File keys.** A file's key is its file name as a slug (`My App.fig` → `my-app`). Files from subfolders get the folder in the key with `--` (`archive--old-landing`).
-- **Extra tools.** `--extra-tools` (or `--extra-tools=figtional_find_nodes,…`) adds Figtional-only tools: `figtional_list_files`, `figtional_list_pages`, `figtional_find_nodes`, `figtional_get_node_json`. They're off by default so the tool set matches Figma MCP's.
+- **Extra tools.** `--extra-tools` (or `--extra-tools=figtional_find_nodes,…`) adds Figtional-only tools: `figtional_list_files`, `figtional_list_pages`, `figtional_find_nodes`, `figtional_get_node_json` and `figtional_copy_nodes`. They're off by default so the tool set matches Figma MCP's.
+- **Copying layers between files** (`figtional_copy_nodes`, an extra tool; Figma MCP has no equivalent, in Figma it's copy and paste). Copies layers into a page, frame, section, group or component of another writable file, at a given x/y and position among the parent's children. What they depend on comes along: components with their component sets, styles, variables with their collections, images and component slot content. Library components, styles and variables the target already has (same key and version) are reused. Main components that are local to the source file are placed on the target page, right of its content. Assets without a library key (made in the source file itself) can't be recognised in the target, so copying twice brings them twice.
 - **Assets.** `get_design_context` serves the images and vector exports it references from a local asset server on `http://localhost:3845` (or a free port), as Figma's desktop MCP server did. It only serves assets from files in scope.
 
 You can also put the sources in a config file and start with `figtional mcp --config figtional.config.json`:
@@ -287,9 +288,10 @@ figtional serve ./designs/App.fig     # one file
 figtional serve --port 4000 ./designs/
 ```
 
-- **Top bar:** file switcher, page selector, zoom with **Fit all**, the **Prototype** toggle (connection arrows), **Present** (click through prototype flows; a basic version of Figma's prototype player) and **Show UI** (uncheck it to hide the side panels and see only the canvas).
+- **Top bar:** file switcher, which lists files by their path in the folder (copies of a file often share the name stored in them, shown next to the switcher), zoom with **Fit all** and **Show UI** (uncheck it to hide the side panels and see only the canvas).
+- **Second row:** page selector, the **Prototype** toggle (connection arrows) and **Present** (click through prototype flows; a basic version of Figma's prototype player).
 - **Left:** the layer tree. **Right:** the inspect panel (position, auto layout, fills, text, components, variables, prototype) and a **File** tab with variables per mode and styles.
-- **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll to zoom. Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 (or **Fit all**) zooms to fit everything, Shift+2 zooms to the selection.
+- **Canvas:** drag to pan, scroll to move, Ctrl/Cmd + scroll or a touchpad pinch to zoom (smoothly). Click selects a layer; Ctrl/Cmd-click selects the deepest layer. Shift+1 (or **Fit all**) zooms to fit everything, Shift+2 zooms to the selection.
 - **Links:** `?file=<key>&page=<id>&node-id=1-4`, plus `&proto=1`, `&present=1` or `&ui=0` (side panels hidden).
 - **Read-only, local.** It only listens on `127.0.0.1`. It can run at the same time as the MCP server, and reloads the open file within about 2 seconds when it changes on disk (see [step 5](#5-watch-the-files-in-the-viewer)).
 - **Without arguments** it serves every `.fig` below the current folder. To avoid long scans it refuses drive roots, your home folder and system folders, and stops after 2,000 folders.

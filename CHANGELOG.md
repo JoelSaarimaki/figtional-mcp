@@ -6,6 +6,23 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.3]
+
+### Added
+
+- Extra tool `figtional_copy_nodes`: copies layers from one file into another (Figma's copy and paste between files, which Figma MCP has no tool for). The copies go into a chosen page, frame, section, group or component, at an optional x/y and position among its children. Components (with their component sets), styles, variables (with their collections), images and slot content come along; library assets the target already has in the same version are reused. Main components local to the source file are placed on the target page. Off by default, like the other extra tools. The copies get node ids in a session above every id either file uses, as copied variable modes and other ids share the numbering with nodes.
+
+### Changed
+
+- Viewer: the file switcher lists files by their path in the folder (for example `Backups/Plan (old).fig`) instead of the name stored in them, which copies of a file share. The stored name is shown beside it. The page selector, **Prototype** and **Present** moved to a second row under the top bar, which had run out of room.
+
+### Fixed
+
+- Viewer: zooming with a touchpad or with Ctrl + mouse wheel jumped in large steps (about 2.7× per wheel step; many touchpads send wheel-sized steps). Each step is now capped and the zoom glides to its target, keeping the point under the cursor in place. Pinch on a precision touchpad still follows the fingers.
+- `use_figma`: auto-height text inside an instance that layout made wider or narrower (for example a fill-width value whose neighbours were hidden) kept the height measured at its old width, so short text could wrap onto two lines. Its height is measured again at the new width, as for text outside instances.
+- `use_figma`: text inside instances changed in a call got its stored glyph layout for the size it had before that call's layout, so centred or right-aligned text was drawn shifted (seen after `detachInstance` and in file thumbnails).
+- A layer inside an instance resized with `resize()` kept its component's outline, so its content was clipped to the old size when drawn (for example an icon made larger). The old outline is dropped unless Figma stored one for the new size.
+
 ## [0.4.2]
 
 ### Changed
@@ -223,7 +240,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.2...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.3...development
+[0.4.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...v0.4.0

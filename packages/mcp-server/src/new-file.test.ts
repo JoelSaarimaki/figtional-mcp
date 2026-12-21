@@ -184,4 +184,28 @@ describe('stored text layout', () => {
     expect(derived[0].derivedTextData.glyphs).toHaveLength(12);
     a.close();
   });
+
+  it('lays text in instances out at the size layout gave it in the same call', async () => {
+    const call = await connect(new Workspace({ sources: [{ dir, writable: true }] }));
+    const key = (await call('create_new_file', { ...create, fileName: 'Centred' })).json().file_key;
+    const r = await call('use_figma', {
+      fileKey: key,
+      code: `await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+        const c = figma.createComponent(); c.layoutMode = 'HORIZONTAL';
+        const label = figma.createText(); label.characters = 'A rather long default label';
+        label.textAlignHorizontal = 'CENTER'; c.appendChild(label);
+        const i = c.createInstance(); i.x = 400;
+        i.findOne((n) => n.type === 'TEXT').characters = 'Short';
+        return i.id;`,
+    });
+    expect(r.isError, r.text).toBe(false);
+    const a = open(join(dir, 'Centred.fig'));
+    const inst = FigDocument.fromArchive(a).getNodeById(r.json())!;
+    const entry = (inst.data.derivedSymbolData ?? []).find((e: any) => e.derivedTextData);
+    a.close();
+    const d = entry.derivedTextData;
+    // Laid out in the hugging 'Short' box, not centred in the default label's wider box.
+    expect(d.layoutSize.x).toBeCloseTo(entry.size.x, 3);
+    expect(d.glyphs[0].position.x).toBeLessThan(2);
+  });
 });

@@ -12,6 +12,7 @@ import {
   FigDocument,
   type SceneNode,
   collectionInfo,
+  copyNodesBetween,
   normalizeNodeId,
   styleInfo,
   variableDefs,
@@ -24,7 +25,7 @@ import { embeddedLibraries, searchDesignSystem } from './design-system.js';
 import { metadataXml } from './metadata.js';
 import { AssetServer } from './assets.js';
 import { codeTarget, designContextText } from './design-context.js';
-import { runUseFigma } from './use-figma.js';
+import { editFile, runUseFigma } from './use-figma.js';
 import { fontFallbacksIn, renderPng } from '@figtional/fig-render';
 import { drawnFontNote } from './font-notes.js';
 import { thumbnailUpdate } from './thumbnails.js';
@@ -43,6 +44,7 @@ export const EXTRA_TOOLS = [
   'figtional_list_pages',
   'figtional_find_nodes',
   'figtional_get_node_json',
+  'figtional_copy_nodes',
 ] as const;
 export type ExtraTool = (typeof EXTRA_TOOLS)[number];
 
@@ -567,6 +569,75 @@ export function createServer(workspace: Workspace, options: ServerOptions = {}):
               2,
             ),
           );
+        }),
+    );
+  }
+
+  if (extras.has('figtional_copy_nodes')) {
+    server.registerTool(
+      'figtional_copy_nodes',
+      {
+        title: 'Copy layers between files (Figtional)',
+        description:
+          'Figtional-only (Figma MCP has no equivalent; in Figma this is copy and paste between files): copies layers from one file into a page, frame, section, group or component of another file, with what they depend on. Components used by instances (with their component sets), styles, variables (with their collections) and images come along; ones the target already has (same library key) are reused. Main components that are local to the source file are placed on the target page, right of its content. Prototype connections to layers that were not copied are cleared. The target file must be writable; it is saved like after use_figma.',
+        inputSchema: {
+          fromFileKey: fileKeyParam.describe('The file to copy from (file key or Figma URL).'),
+          nodeIds: z
+            .array(z.string())
+            .min(1)
+            .describe(
+              'Ids of the layers to copy, e.g. ["12:34"]. Layers inside an instance can\'t be copied on their own.',
+            ),
+          toFileKey: fileKeyParam.describe(
+            'The file to copy into (file key or Figma URL). Must differ from fromFileKey.',
+          ),
+          parentId: z
+            .string()
+            .describe(
+              'Where the copies go in the target: the id of a page, frame, section, group or component (not an instance).',
+            ),
+          x: z
+            .number()
+            .optional()
+            .describe(
+              'Left edge of the copied layers (taken together), relative to the parent. Ignored where auto layout places them.',
+            ),
+          y: z.number().optional().describe('Top edge of the copied layers, relative to the parent.'),
+          index: z
+            .number()
+            .int()
+            .min(0)
+            .optional()
+            .describe(
+              "Position among the parent's children (0 = bottom of the layer list, first in auto layout). Default: on top / last.",
+            ),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false },
+      },
+      ({ fromFileKey, nodeIds, toFileKey, parentId, x, y, index }) =>
+        run(async () => {
+          const from = open(fromFileKey);
+          const to = open(toFileKey).entry;
+          if (from.entry.path === to.path)
+            throw new ToolError(
+              'fromFileKey and toFileKey are the same file; use clone() in use_figma to copy within a file.',
+            );
+          const ids = nodeIds.map((id) => {
+            const norm = normalizeNodeId(id);
+            if (!norm) throw new ToolError(`invalid node id "${id}". Use the form "123:456".`);
+            return norm;
+          });
+          const parent = normalizeNodeId(parentId);
+          if (!parent) throw new ToolError(`invalid parentId "${parentId}". Use the form "123:456".`);
+          let r;
+          try {
+            r = await editFile(workspace, to, (_doc, session) =>
+              copyNodesBetween(from.doc, ids, session, { parentId: parent, x, y, index }),
+            );
+          } catch (e) {
+            throw new ToolError(`${(e as Error).message}\nNothing was changed.`);
+          }
+          return json({ ...r.result, ...(r.saved ? { saved: r.saved } : {}) });
         }),
     );
   }

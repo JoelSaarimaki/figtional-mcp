@@ -206,3 +206,47 @@ export async function runUseFigma(
     }
   });
 }
+
+/**
+ * Runs an edit that isn't a use_figma script (Figtional-only tools) with the same file handling:
+ * the file lock, the document cache, commit (layout), and an atomic save with a .bak. All or
+ * nothing: if `edit` throws, nothing is saved.
+ */
+export async function editFile<T>(
+  workspace: Workspace,
+  entry: FileEntry,
+  edit: (doc: FigDocument, session: EditSession) => T,
+): Promise<{ result: T; saved?: string }> {
+  return withLock(entry.path, async () => {
+    if (!entry.writable)
+      throw new Error(
+        'This file is read-only in this Figtional session. Start Figtional with --writable (or "writable": true in the config) to allow edits.',
+      );
+    const target = workspace.options.outDir
+      ? join(workspace.options.outDir, entry.path.split(/[\\/]/).pop()!)
+      : entry.path;
+    const source = existsSync(target) ? target : entry.path;
+    const doc = takeCachedDocument(source) ?? FigDocument.fromArchive(FigArchive.open(source));
+    const archive = doc.archive!;
+    try {
+      const session = new EditSession(doc);
+      const result = edit(doc, session);
+      session.commit();
+      if (!session.changed) {
+        cacheDocument(source, doc);
+        return { result };
+      }
+      mkdirSync(dirname(target), { recursive: true });
+      workspace.release(target);
+      workspace.release(entry.path);
+      const thumb = touchesThumbnail(doc, session.touched) ? thumbnailUpdate(doc, archive) : undefined;
+      saveFigArchive(archive, target, { canvas: encodeCanvas(doc.canvas), ...thumb });
+      doc.archive = FigArchive.open(target);
+      cacheDocument(target, doc);
+      return { result, saved: target };
+    } catch (e) {
+      archive.close();
+      throw e;
+    }
+  });
+}

@@ -68,8 +68,10 @@ function writeUrl() {
 async function init() {
   state.files = await api('files');
   const fs = $('file-select');
-  fs.replaceChildren(...state.files.map((f) => el('option', { value: f.key }, f.name)));
+  // Files are listed by their path: copies of one file share the name stored in them.
+  fs.replaceChildren(...state.files.map((f) => el('option', { value: f.key, title: f.name }, f.file)));
   fs.hidden = state.files.length < 2;
+  $('file-single').hidden = state.files.length !== 1;
   if (!state.files.length) {
     status('No .fig files in this session.');
     return;
@@ -94,7 +96,10 @@ async function openFile(key, pageId, nodeId, { keepView = false } = {}) {
   $('file-select').value = key;
   state.info = await api('file', { file: key });
   state.version = state.info.version;
-  document.title = `${state.info.name} · Figtional`;
+  const entry = state.files.find((f) => f.key === key);
+  $('file-single').textContent = entry.file;
+  $('stored-name').textContent = state.info.name;
+  document.title = `${entry.file} · Figtional`;
   const ps = $('page-select');
   ps.replaceChildren(
     ...state.info.pages.map((p) =>
@@ -243,8 +248,10 @@ function fitAll() {
   zoomToFit(state.page.items.map((i) => i.bounds));
 }
 
-function zoomAt(factor, cx, cy) {
-  const z = Math.min(256, Math.max(0.01, state.zoom * factor));
+const clampZoom = (z) => Math.min(256, Math.max(0.01, z));
+
+/** Sets the zoom, keeping the canvas point under (cx, cy) in place. */
+function zoomTo(z, cx, cy) {
   const wx = (cx - state.panX) / state.zoom;
   const wy = (cy - state.panY) / state.zoom;
   state.zoom = z;
@@ -253,12 +260,51 @@ function zoomAt(factor, cx, cy) {
   applyTransform();
 }
 
+function zoomAt(factor, cx, cy) {
+  wheelZoom = null;
+  zoomTo(clampZoom(state.zoom * factor), cx, cy);
+}
+
+/**
+ * Wheel and pinch zoom glide to their target over a few frames. Precision touchpads send many small
+ * steps (pinch), but mouse wheels and touchpads that act like one send about 100 per notch, which
+ * would jump. Each event is capped, and the zoom eases towards the sum of the steps.
+ */
+let wheelZoom = null;
+const WHEEL_ZOOM_RATE = 0.01; // per pixel of wheel delta: a pinch then follows the fingers
+const WHEEL_ZOOM_MAX_STEP = 40; // largest delta one event counts (≈ 1.5×)
+
+function wheelZoomBy(deltaY, deltaMode, cx, cy) {
+  const px = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? 400 : 1);
+  const step = Math.max(-WHEEL_ZOOM_MAX_STEP, Math.min(WHEEL_ZOOM_MAX_STEP, px));
+  const from = wheelZoom ? wheelZoom.target : state.zoom;
+  const target = clampZoom(from * Math.exp(-step * WHEEL_ZOOM_RATE));
+  const running = !!wheelZoom;
+  wheelZoom = { target, cx, cy, set: wheelZoom?.set ?? state.zoom };
+  if (running) return;
+  const frame = () => {
+    const w = wheelZoom;
+    // Stop when done, or when something else (fit, keys, buttons) changed the zoom meanwhile.
+    if (!w || state.zoom !== w.set) {
+      wheelZoom = null;
+      return;
+    }
+    const k = Math.log(w.target / state.zoom);
+    const z = Math.abs(k) < 0.002 ? w.target : state.zoom * Math.exp(k * 0.35);
+    zoomTo(z, w.cx, w.cy);
+    w.set = state.zoom;
+    if (z === w.target) wheelZoom = null;
+    else requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 canvas.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
     const r = canvas.getBoundingClientRect();
-    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+    if (e.ctrlKey || e.metaKey) wheelZoomBy(e.deltaY, e.deltaMode, e.clientX - r.left, e.clientY - r.top);
     else {
       state.panX -= e.shiftKey ? e.deltaY : e.deltaX;
       state.panY -= e.shiftKey ? 0 : e.deltaY;

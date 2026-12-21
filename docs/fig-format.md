@@ -263,6 +263,8 @@ The stored `size` and `transform` already contain the **resolved** layout, so un
 
 ### 8.4 Library and missing components
 - Library components used by the file are **embedded** as `SYMBOL`s with `sourceLibraryKey`, `componentKey`, `publishID` and `sharedSymbolVersion`, under frames on `Internal Only Canvas` (e.g. `Mutabor / Components / Input Field`). Instances refer to them through `symbolData.symbolID` like local ones. Futurice: 818 SYMBOLs, 735 of them library copies.
+- **One library component can be embedded more than once** (verified, two private 2026 exports, fig-kiwi v110): 149 `componentKey`s appeared twice in one file, as copies taken from different library versions (`sharedSymbolVersion` differs). So a library component is identified by `componentKey` together with `sharedSymbolVersion`, not by `componentKey` alone. Styles and variables are identified by `key` (with `version`).
+- **Slot content** (verified, same files): what an instance puts in a slot is stored as an ordinary frame on `Internal Only Canvas`, referenced from the instance by `slotContentIdValue.guid` in a `componentPropAssignments[].varValue` (also inside `symbolOverrides`). Each instance owns its slot content.
 - A component that is truly missing from the file has not been seen yet (§14).
 
 ### 8.5 Figtional writes
@@ -375,6 +377,12 @@ Rules that apply to every edit; topic-specific ones are in each section's "Figti
 - **Derived data:** new nodes have no `fillGeometry` or `strokeGeometry`; resizing removes them (and an instance's `derivedSymbolData`). Text that is new or changed gets a new `derivedTextData` when the call is saved (§7), in files whose schema has the field. Exceptions: vectors without a vector network keep their outlines, scaled to the new size (there is nothing else to draw them from); `rescale()` scales stored outlines instead of removing them; and an auto-layout instance resized by its parent's layout or constraints keeps its `derivedSymbolData`, which the same layout pass rewrites. Figma recomputes the geometry and text layout on import (verified, M4, M8 and new-tools import checks), and instance layout after component edits (components import check). Vectors get only `vectorData` (§3).
 - **Older and newer forms of the same data:** write the newer form, keep older fields that are already present in sync, and never add or strip them (e.g. the legacy prototype fields, §11.4).
 - **Saving** is atomic (temp file + rename, with a `.bak` copy); new images are added to `images/` (§5).
+- **A file needs its thumbnail.** Figma refused to import files without `thumbnail.png` and the thumbnail entries of `meta.json` (verified, compat log 0.4.2 + `2aef332`), even an otherwise valid empty file. Anything that writes a new file must write both (`create_new_file` does, via `thumbnailUpdate`).
+- **Copying layers between files** (`fig-model/src/copy-between.ts`, extra tool `figtional_copy_nodes`; Figma import verified, compat log 0.4.2 + `4a48654`, `2aef332`):
+  - New guids go in a session above **every** session id used in either file, not only node ids: variable mode ids, publish ids and other GUIDs share the numbering with nodes and travel with the copies. Component property ids are hash-like (§8.3) and are left out of that maximum.
+  - References are found by field name (`symbolData.symbolID`, `overriddenSymbolID`, `guidValue`, `symbolIdValue`, `styleIdFor*`, `inherit*StyleID`, `alias`, `variableSetID`, `slotContentId(Value)`, `transitionNodeID`). Other GUIDs (property, mode and interaction ids) aren't node references and are copied as they are.
+  - Dependencies are reused when the target has the same library asset (§8.4), else copied: library assets and slot content to `Internal Only Canvas`, a whole component set when one variant is needed (or only the variant, into the target's copy of the set), main components local to the source onto the target page.
+  - Layers inside copied components keep their old override id as `overrideKey`, as library components already do (§8.1), so `guidPath`s in instance overrides stay valid. Blobs and images are copied, and references to layers that weren't copied are set to the null guid.
 
 ## 13. Rendering, verified against Figma's exports
 

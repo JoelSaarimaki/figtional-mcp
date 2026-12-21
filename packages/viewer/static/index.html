@@ -10,12 +10,13 @@
     <header class="topbar">
       <div class="brand" title="Figtional: read-only viewer for local .fig files">Figtional</div>
       <select id="file-select" aria-label="File"></select>
-      <select id="page-select" aria-label="Page"></select>
+      <span id="file-single" class="file-single" hidden></span>
+      <span
+        id="stored-name"
+        class="stored-name"
+        title="The name stored in the file, which Figma shows"
+      ></span>
       <div class="spacer"></div>
-      <label class="toggle" title="Show prototype connections">
-        <input type="checkbox" id="proto-toggle" /> Prototype
-      </label>
-      <button id="present-btn" title="Present the prototype" hidden>▶ Present</button>
       <div class="zoom">
         <button id="zoom-out" title="Zoom out (-)">−</button>
         <button id="zoom-label" title="Zoom to fit (Shift+1)">100%</button>
@@ -26,6 +27,14 @@
         <input type="checkbox" id="ui-toggle" checked /> Show UI
       </label>
     </header>
+    <nav class="subbar" aria-label="Page">
+      <select id="page-select" aria-label="Page"></select>
+      <div class="spacer"></div>
+      <label class="toggle" title="Show prototype connections">
+        <input type="checkbox" id="proto-toggle" /> Prototype
+      </label>
+      <button id="present-btn" title="Present the prototype" hidden>▶ Present</button>
+    </nav>
     <main id="layout" class="layout">
       <aside class="panel left">
         <div class="panel-title">Layers</div>
