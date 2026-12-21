@@ -406,7 +406,7 @@ export class EditSession {
         });
         for (const [s, b] of boxes) {
           if (s.isInstanceSublayer) {
-            this.writeDerived(s, b, dirtyScene);
+            if (this.writeDerived(s, b, dirtyScene)) widthChanged = true;
             continue;
           }
           const raw = this.doc.nodes.get(s.id);
@@ -471,6 +471,7 @@ export class EditSession {
     this.doc.reindex();
     this.dirty.clear();
     this.dirtyText.clear();
+    this.sublayerTextWidths.clear();
   }
 
   /** Blob index of each glyph outline written in this session (see writeTextLayouts). */
@@ -524,6 +525,9 @@ export class EditSession {
       const d = this.derivedText(n);
       if (d) n.derivedTextData = d;
     }
+    // Text inside instances is read from the scene, which must show this commit's layout (sizes in
+    // derivedSymbolData): with the sizes from before it, the glyphs land in the old box.
+    this.doc.reindex();
     const roots = new Set<SceneNode>();
     for (const id of this.dirty) {
       const s = this.doc.getNodeById(id);
@@ -629,28 +633,43 @@ export class EditSession {
     if (n.figType !== 'TEXT' || !n.isInstanceSublayer || n.data.derivedTextData) return undefined;
     if (!this.inDirtyInstance(n, dirty)) return undefined;
     const copy = { ...n.data, size: { ...(n.data.size ?? { x: 0, y: 0 }) } };
+    // Auto-height text wraps at the width the last layout pass gave it.
+    const laidOut = this.sublayerTextWidths.get(n.id);
+    if (laidOut !== undefined) copy.size.x = laidOut;
     this.measure(copy);
     return { w: copy.size.x, h: copy.size.y };
   }
 
+  /** Widths that layout gave auto-height text inside edited instances, by node id (see commit). */
+  private sublayerTextWidths = new Map<string, number>();
+
   /**
    * Stores the laid-out size/position of a layer inside an edited instance in the instance's
-   * derivedSymbolData, which is where Figma keeps per-instance layout results.
+   * derivedSymbolData, which is where Figma keeps per-instance layout results. Returns true when
+   * auto-height text got a new width, so its height must be measured again.
    */
   private writeDerived(
     s: SceneNode,
     b: { x: number; y: number; w: number; h: number },
     dirty: Set<SceneNode>,
-  ): void {
-    if (!this.inDirtyInstance(s, dirty)) return;
+  ): boolean {
+    if (!this.inDirtyInstance(s, dirty)) return false;
     const ctx = s.instanceContext!;
     const rootRaw = this.doc.nodes.get(ctx.root.id);
-    if (!rootRaw || ctx.root.isInstanceSublayer) return;
+    if (!rootRaw || ctx.root.isInstanceSublayer) return false;
     const t = s.relativeTransform;
     const g = placeInBox(t, s.width, s.height, b);
+    let rewrap = false;
+    if (s.figType === 'TEXT' && s.data.textAutoResize === 'HEIGHT' && !s.data.derivedTextData) {
+      const before = this.sublayerTextWidths.get(s.id) ?? s.width;
+      if (Math.abs(before - g.size.x) > 1e-3) {
+        this.sublayerTextWidths.set(s.id, g.size.x);
+        rewrap = true;
+      }
+    }
     const sizeChanged = Math.abs(s.width - g.size.x) > 1e-3 || Math.abs(s.height - g.size.y) > 1e-3;
     const posChanged = Math.abs(t.m02 - g.transform.m02) > 1e-3 || Math.abs(t.m12 - g.transform.m12) > 1e-3;
-    if (!sizeChanged && !posChanged) return;
+    if (!sizeChanged && !posChanged) return rewrap;
     const path = [...ctx.rootPath, overrideId(s.data)];
     const key = path.map(guidToString).join('/');
     const list: any[] = (rootRaw.derivedSymbolData ??= []);
@@ -674,6 +693,7 @@ export class EditSession {
         entry.strokeGeometry = [];
       }
     }
+    return rewrap;
   }
 
   /** Measures a text node with installed fonts and updates its size per textAutoResize. */

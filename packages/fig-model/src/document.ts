@@ -498,6 +498,17 @@ export class FigDocument {
     if (data.textData !== src.textData && !d?.derivedTextData && textChanged(src, data))
       delete data.derivedTextData;
     if (restyled && !d?.derivedTextData) delete data.derivedTextData;
+    // A layer resized by an override without Figma's outlines for the new size (e.g. resize() by
+    // use_figma): the component's outlines are stale, as in applyConstraints.
+    if (
+      sizeOverride &&
+      sizeChanged(src.size ?? { x: 0, y: 0 }, sizeOverride) &&
+      data.type !== 'TEXT' &&
+      !(data.type === 'VECTOR' && data.vectorData?.vectorNetworkBlob === undefined)
+    ) {
+      if (!d?.fillGeometry) delete data.fillGeometry;
+      if (!d?.strokeGeometry) delete data.strokeGeometry;
+    }
     // A parent whose size differs from its source without Figma's stored layout for this child
     // (e.g. an instance resized by use_figma): place the child by its constraints, as Figma does.
     if (resize && !d?.size && !d?.transform) applyConstraints(data, resize, src, sizeOverride);

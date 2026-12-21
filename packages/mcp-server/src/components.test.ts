@@ -411,6 +411,38 @@ describe('instance layout after property changes', () => {
     for (const t of texts) expect(t.size.x).toBeGreaterThan(10);
   });
 
+  it('wraps fill-width text inside an instance at the width it gets, not its old width', async () => {
+    const r = await run(`
+      await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+      const row = figma.createComponent();
+      row.layoutMode = 'HORIZONTAL';
+      row.resize(240, 40);
+      row.primaryAxisSizingMode = 'FIXED';
+      row.counterAxisSizingMode = 'FIXED';
+      const value = figma.createText();
+      value.characters = '1';
+      row.appendChild(value);
+      value.textAutoResize = 'HEIGHT';
+      value.layoutSizingHorizontal = 'FILL';
+      const box = figma.createRectangle();
+      box.resize(200, 20);
+      row.appendChild(box);
+      const showBox = row.addComponentProperty('Show box', 'BOOLEAN', true);
+      const text = row.addComponentProperty('Value', 'TEXT', '1');
+      box.componentPropertyReferences = { visible: showBox };
+      value.componentPropertyReferences = { characters: text };
+      const inst = row.createInstance();
+      // Too wide for the 40 px left beside the box, narrow enough for the whole row.
+      inst.setProperties({ [showBox]: false, [text]: '12 480 units' });
+      const t = inst.findOne(n => n.type === 'TEXT');
+      return { w: t.width, h: t.height, line: value.height };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const out = r.json();
+    expect(out.w).toBeCloseTo(240, 3);
+    expect(out.h).toBeCloseTo(out.line, 3); // one line
+  });
+
   it('fits component sets to their variants and names instances after the set', async () => {
     const r = await run(`${BUTTON}
       button.name = 'Size=Small';
