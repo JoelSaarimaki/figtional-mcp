@@ -34,6 +34,7 @@ export default tseslint.config(
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
         setInterval: 'readonly',
+        requestAnimationFrame: 'readonly',
         Node: 'readonly',
         console: 'readonly',
       },

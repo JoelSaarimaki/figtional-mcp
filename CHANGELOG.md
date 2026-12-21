@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Fixed
+
+- Viewer: zooming with a touchpad or with Ctrl + mouse wheel jumped in large steps (about 2.7× per wheel step; many touchpads send wheel-sized steps). Each step is now capped and the zoom glides to its target, keeping the point under the cursor in place. Pinch on a precision touchpad still follows the fingers.
+
 ## [0.4.3]
 
 ### Added
