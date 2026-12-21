@@ -141,7 +141,8 @@ async function checkVersion() {
 }
 
 // ---------------------------------------------------------------- canvas
-let items = []; // { data, item, img, label, loadedScale }
+let items = []; // { data, item, img, loadedScale }
+let labels = []; // { data, el }
 
 function buildWorld() {
   world.replaceChildren();
@@ -154,13 +155,15 @@ function buildWorld() {
       { class: 'item', style: { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` } },
       img,
     );
-    const isComp = ['COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(data.type);
-    const label = data.labelled
-      ? el('div', { class: `label${isComp ? ' component' : ''}` }, data.name)
-      : null;
     world.append(item);
-    if (label) world.append(label);
-    return { data, item, img, label, loadedScale: 0 };
+    return { data, item, img, loadedScale: 0 };
+  });
+  // Names go above every item, as in Figma, including those of frames inside sections.
+  labels = state.page.labels.map((data) => {
+    const isComp = ['COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(data.type);
+    const label = el('div', { class: `label${isComp ? ' component' : ''}` }, data.name);
+    world.append(label);
+    return { data, el: label };
   });
   world.append(el('div', { id: 'sel', class: 'sel', hidden: true }, el('div', { class: 'dims' })));
 }
@@ -168,12 +171,11 @@ function buildWorld() {
 function applyTransform() {
   world.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
   $('zoom-label').textContent = `${Math.round(state.zoom * 100)}%`;
-  for (const it of items) {
-    if (!it.label) continue;
-    const f = it.data.frame;
-    it.label.style.left = `${f.x}px`;
-    it.label.style.top = `${f.y - 18 / state.zoom}px`;
-    it.label.style.transform = `scale(${1 / state.zoom})`;
+  for (const l of labels) {
+    const f = l.data.frame;
+    l.el.style.left = `${f.x}px`;
+    l.el.style.top = `${f.y - 18 / state.zoom}px`;
+    l.el.style.transform = `scale(${1 / state.zoom})`;
   }
   updateSelectionBox();
   scheduleImages();
@@ -376,13 +378,14 @@ async function select(id, { reveal = false } = {}) {
   if (reveal) await revealInLayers(state.selected);
   markSelectedRow();
   updateSelectionBox();
-  for (const it of items) it.label?.classList.toggle('selected', it.data.id === state.selected.id);
+  for (const l of labels) l.el.classList.toggle('selected', l.data.id === state.selected.id);
   renderInspect();
   writeUrl();
 }
 
 function clearSelection() {
   state.selected = null;
+  for (const l of labels) l.el.classList.remove('selected');
   markSelectedRow();
   updateSelectionBox();
   renderInspect();

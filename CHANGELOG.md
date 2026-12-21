@@ -9,6 +9,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 ### Changed
 
 - Viewer: the canvas names components, component sets and instances in lilac, as the outline does, so design assets stand out from plain frames.
+- Viewer: frames, components and instances inside a section are named on the canvas, as in Figma. Layers inside a frame still aren't.
 
 ### Fixed
 
