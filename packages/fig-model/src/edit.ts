@@ -33,7 +33,7 @@ import { placeText } from './text-glyphs.js';
 import { constrainChild, sizeChanged } from './constraints.js';
 
 export class EditSession {
-  readonly sessionID: number;
+  sessionID: number;
   private nextLocal = 1;
   /** Ids of nodes whose content or size changed (for re-layout; emptied by each commit). */
   readonly dirty = new Set<string>();
@@ -52,6 +52,16 @@ export class EditSession {
     let max = 0;
     for (const n of doc.message.nodeChanges) max = Math.max(max, n.guid.sessionID);
     this.sessionID = max + 1;
+  }
+
+  /**
+   * Moves this session's guids above `sessionID`, so they can't equal any id that uses it. Only
+   * before the first guid is handed out.
+   */
+  avoidSession(sessionID: number): void {
+    if (sessionID < this.sessionID) return;
+    if (this.nextLocal !== 1) throw new Error('avoidSession() after guids were handed out');
+    this.sessionID = sessionID + 1;
   }
 
   newGuid(): GUID {

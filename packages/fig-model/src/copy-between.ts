@@ -101,6 +101,29 @@ function eachRef(
   }
 }
 
+/** Fields holding component property ids, which are hash-like and not numbered by session. */
+const PROP_ID_FIELDS = new Set(['defID', 'defId', 'propDefId', 'parentPropDefId']);
+
+/** The highest session id in any GUID of a message (not only node ids; not property ids). */
+function maxSessionId(message: { nodeChanges: NodeChange[] }): number {
+  let max = 0;
+  const walk = (v: any, key: string, parentKey: string): void => {
+    if (!v || typeof v !== 'object' || ArrayBuffer.isView(v)) return;
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x, key, parentKey);
+      return;
+    }
+    if (isGuid(v)) {
+      const propId = PROP_ID_FIELDS.has(key) || (key === 'id' && parentKey === 'componentPropDefs');
+      if (!propId && v.sessionID !== 0xffffffff && v.sessionID > max) max = v.sessionID;
+      return;
+    }
+    for (const [k, x] of Object.entries(v)) walk(x, k, key);
+  };
+  for (const n of message.nodeChanges) walk(n, '', '');
+  return max;
+}
+
 function isDependency(n: NodeChange): boolean {
   return (
     n.type === 'SYMBOL' ||
@@ -118,6 +141,9 @@ export function copyNodesBetween(
   opts: CopyBetweenOptions,
 ): CopyBetweenResult {
   const target = session.doc;
+  // Ids of other kinds (variable modes, property definitions, publish ids) share the numbering with
+  // nodes, and copies bring the source's along: new guids go above every session either file uses.
+  session.avoidSession(Math.max(maxSessionId(src.message), maxSessionId(target.message)));
   const parentScene = target.getNodeById(opts.parentId);
   if (!parentScene) throw new Error(`The node with id ${opts.parentId} does not exist in the target file`);
   if (parentScene.isInstanceSublayer || parentScene.figType === 'INSTANCE')

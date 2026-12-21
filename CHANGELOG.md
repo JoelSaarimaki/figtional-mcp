@@ -8,7 +8,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Added
 
-- Extra tool `figtional_copy_nodes`: copies layers from one file into another (Figma's copy and paste between files, which Figma MCP has no tool for). The copies go into a chosen page, frame, section, group or component, at an optional x/y and position among its children. Components (with their component sets), styles, variables (with their collections), images and slot content come along; library assets the target already has in the same version are reused. Main components local to the source file are placed on the target page. Off by default, like the other extra tools.
+- Extra tool `figtional_copy_nodes`: copies layers from one file into another (Figma's copy and paste between files, which Figma MCP has no tool for). The copies go into a chosen page, frame, section, group or component, at an optional x/y and position among its children. Components (with their component sets), styles, variables (with their collections), images and slot content come along; library assets the target already has in the same version are reused. Main components local to the source file are placed on the target page. Off by default, like the other extra tools. The copies get node ids in a session above every id either file uses, as copied variable modes and other ids share the numbering with nodes.
 
 ### Changed
 
