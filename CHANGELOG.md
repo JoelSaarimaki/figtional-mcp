@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Changed
+
+- Viewer: the canvas names components, component sets and instances in lilac, as the outline does, so design assets stand out from plain frames.
+
 ### Fixed
 
 - Viewer: the items of the file, page and flow dropdowns were dark on the dark list, and readable only when highlighted. They are now white on the bar's dark grey.

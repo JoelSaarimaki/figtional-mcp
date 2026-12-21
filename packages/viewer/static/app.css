@@ -224,6 +224,10 @@ select:focus {
 .label.selected {
   color: var(--accent);
 }
+/* Components, component sets and instances are named in lilac, as in the outline. */
+.label.component {
+  color: var(--component);
+}
 .sel {
   position: absolute;
   border: 1px solid var(--accent);

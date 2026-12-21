@@ -154,7 +154,10 @@ function buildWorld() {
       { class: 'item', style: { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` } },
       img,
     );
-    const label = data.labelled ? el('div', { class: 'label' }, data.name) : null;
+    const isComp = ['COMPONENT', 'COMPONENT_SET', 'INSTANCE'].includes(data.type);
+    const label = data.labelled
+      ? el('div', { class: `label${isComp ? ' component' : ''}` }, data.name)
+      : null;
     world.append(item);
     if (label) world.append(label);
     return { data, item, img, label, loadedScale: 0 };
