@@ -6,6 +6,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.3]
+
 ### Added
 
 - Extra tool `figtional_copy_nodes`: copies layers from one file into another (Figma's copy and paste between files, which Figma MCP has no tool for). The copies go into a chosen page, frame, section, group or component, at an optional x/y and position among its children. Components (with their component sets), styles, variables (with their collections), images and slot content come along; library assets the target already has in the same version are reused. Main components local to the source file are placed on the target page. Off by default, like the other extra tools. The copies get node ids in a session above every id either file uses, as copied variable modes and other ids share the numbering with nodes.
@@ -237,7 +239,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.2...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.3...development
+[0.4.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...v0.4.0
