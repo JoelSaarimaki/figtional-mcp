@@ -16,9 +16,9 @@ Secondary deliverable: a **read-only web viewer** (`figtional serve`) that rende
 
 The files must round-trip: a `.fig` written by Figtional must open in Figma without errors or lost design data.
 
-## Status (version 0.4.1)
+## Status (version 0.4.2)
 
-The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.4.1. Work for the next release happens on the `development` branch.
+The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.4.2. Work for the next release happens on the `development` branch.
 
 | Milestone | State |
 |---|---|
@@ -43,6 +43,7 @@ The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this 
 | Instance edits (0.3.4) | **Done; Figma import check pending** for copied slot content: `clone()` of an instance with a filled slot copies the slot content (on the internal page) and points the copy at it; an instance's own root overrides are keyed by the component's id in override paths (its library id for library copies), as in Figma-written files; a nested instance resized by its enclosing instance lays out its content again; text overridden from an enclosing instance drops the nested instance's stale text layout. |
 | New files, thumbnails and stored text (0.4.1) | **Done; Figma import checked** (compat log, 0.4.0 + `c60d61e`, `962c2dc`): `create_new_file` writes an empty design file (Figma's schema, document, "Page 1", internal page; canvas #1E1E1E); saves redraw `thumbnail.png` and its `meta.json` entries when the first page changed; text created or changed by `use_figma` gets Figma's stored glyph layout (`derivedTextData`), also inside instances, so it shows in Figma's file thumbnails. |
 | Instance layout fixes (0.4.1) | **Done; Figma import checked** (0.4.0 + `ba2675a`, `42691ba`): hugging layers around text changed in nested instances are laid out again; `layoutSizing*` on layers inside instances is stored as overrides; every sizing change of an instance is recorded as a root override with the value Figma writes, so Figma no longer reverts it to the component's sizing. |
+| Viewer canvas names (0.4.2) | **Done**: the canvas names frames, components, instances and sections at the top level and inside sections (as in Figma), never layers inside frames; components, component sets and instances are named in lilac, as in the outline; dropdown items are readable on the dark bars. |
 | Viewer Present mode | **Basic, kept but limited** (user feedback, 0.1.0): it follows click navigation, overlays and close/back, but lacks much of what makes Figma's prototype player communicate the intended UX: hotspot hints that flash on misclicks, Smart Animate and the full set of transitions (push, slide, move in/out with direction, duration and easing), hover/press/drag/key/after-delay triggers, scroll-to and preserved scroll positions, fixed/sticky layers while scrolling, overlay backgrounds and click-outside-to-close settings, device frames, variables and conditionals, keyboard navigation and focus handling. Candidates for M10, after editing features. |
 
 ## 2. Key decisions & findings

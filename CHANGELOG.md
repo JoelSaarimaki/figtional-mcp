@@ -6,6 +6,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.2]
+
 ### Changed
 
 - Viewer: the canvas names components, component sets and instances in lilac, as the outline does, so design assets stand out from plain frames.
@@ -221,7 +223,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.2...development
+[0.4.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.3.3...v0.3.4
