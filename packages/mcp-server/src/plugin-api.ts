@@ -216,7 +216,8 @@ export function createFigmaApi(ctx: ApiContext) {
     const shift = { m00: 1, m01: 0, m02: -b.x, m10: 0, m11: 1, m12: -b.y };
     const net = subpathsToNetwork(transformSubpaths(paths, shift), fill);
     if (extra.length) mergeNetwork(net, subpathsToNetwork(transformSubpaths(extra, shift), null));
-    const size = { x: Math.max(b.width, 0.01), y: Math.max(b.height, 0.01) };
+    // A straight line is 0 across, as Figma stores it (size and normalizedSize).
+    const size = { x: b.width, y: b.height };
     return {
       size,
       transform: { m00: 1, m01: 0, m02: b.x, m10: 0, m11: 1, m12: b.y },

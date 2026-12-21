@@ -8,6 +8,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
+- A straight line drawn with `vectorPaths` or `setVectorNetworkAsync` was stored 0.01 px across instead of 0, which made Figma measure distances to it in fractions. It is now 0 across, as Figma stores lines.
 - An instance resized by its parent's constraints or by auto layout (for example a fixed-size background with SCALE constraints in a frame made taller) kept its old size in Figma: its own size override, which Figma lays it out with, now follows the new size.
 
 ## [0.4.3]

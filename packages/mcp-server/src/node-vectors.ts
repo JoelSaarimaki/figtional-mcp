@@ -166,7 +166,7 @@ export function vectorsMembers(rt: PluginRuntime) {
       const ys = vertices.map((p: any) => p.y);
       const w = xs.length ? Math.max(...xs) - Math.min(0, ...xs) : 0;
       const h = ys.length ? Math.max(...ys) - Math.min(0, ...ys) : 0;
-      const size = { x: Math.max(w, 0.01), y: Math.max(h, 0.01) };
+      const size = { x: w, y: h };
       editRaw(this.id, {
         size,
         vectorData: {
