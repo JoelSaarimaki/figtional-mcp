@@ -358,6 +358,7 @@ export class EditSession {
         continue;
       }
       c.size = next;
+      if (c.type === 'INSTANCE') this.resizedInstances.add(c);
       if (c.type === 'VECTOR' && c.vectorData?.vectorNetworkBlob === undefined) {
         // Nothing to draw it from but its outlines: stretch them.
         const sx = old.x ? next.x / old.x : 1;
@@ -439,6 +440,7 @@ export class EditSession {
             resized.push({ raw, from: { x: size.x, y: size.y }, to: { ...g.size } });
             size.x = g.size.x;
             size.y = g.size.y;
+            if (raw.type === 'INSTANCE') this.resizedInstances.add(raw);
             this.invalidateResized(raw);
             if (raw.type === 'TEXT') this.dirtyText.add(s.id);
           }
@@ -477,11 +479,32 @@ export class EditSession {
         this.invalidateGeometry(set);
       }
     }
+    this.syncRootSizes();
     this.writeTextLayouts();
     this.doc.reindex();
     this.dirty.clear();
     this.dirtyText.clear();
     this.sublayerTextWidths.clear();
+  }
+
+  /**
+   * An instance's own size can also be stored as an override at guidPath [component id]; Figma lays
+   * the instance out with that value, not with `size` (verified: an instance resized only through
+   * its parent's constraints kept its old height in Figma, compat log). When layout or constraints
+   * resize an instance that has such an override, the override follows.
+   */
+  private syncRootSizes(): void {
+    for (const inst of this.resizedInstances) {
+      const symId = inst.symbolData?.symbolID;
+      if (!symId || !inst.size) continue;
+      const symbol = this.doc.nodes.get(guidToString(symId));
+      const key = guidToString(symbol ? overrideId(symbol) : symId);
+      const entry = (inst.symbolData.symbolOverrides ?? []).find(
+        (o: any) => o.guidPath?.guids?.length === 1 && guidToString(o.guidPath.guids[0]) === key,
+      );
+      if (entry?.size) entry.size = { x: inst.size.x, y: inst.size.y };
+    }
+    this.resizedInstances.clear();
   }
 
   /** Blob index of each glyph outline written in this session (see writeTextLayouts). */
@@ -652,6 +675,8 @@ export class EditSession {
 
   /** Widths that layout gave auto-height text inside edited instances, by node id (see commit). */
   private sublayerTextWidths = new Map<string, number>();
+  /** Instances that layout or constraints resized in this commit (their root size override follows). */
+  private readonly resizedInstances = new Set<NodeChange>();
 
   /**
    * Stores the laid-out size/position of a layer inside an edited instance in the instance's

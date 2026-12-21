@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Fixed
+
+- An instance resized by its parent's constraints or by auto layout (for example a fixed-size background with SCALE constraints in a frame made taller) kept its old size in Figma: its own size override, which Figma lays it out with, now follows the new size.
+
 ## [0.4.3]
 
 ### Added

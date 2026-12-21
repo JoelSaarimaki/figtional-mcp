@@ -169,6 +169,38 @@ describe('instance roots', () => {
     expect(entry.size).toEqual({ x: 80, y: 30 });
   });
 
+  it('keep their size override in step when constraints or auto layout resize them', async () => {
+    // Figma lays the instance out with the override's size, so a stale one shows the old size.
+    const r = await run(`${TWO}
+      const box = figma.createFrame(); box.resize(200, 100);
+      const scaled = on.createInstance(); box.appendChild(scaled);
+      scaled.resize(100, 50);
+      scaled.constraints = { horizontal: 'SCALE', vertical: 'SCALE' };
+      box.resize(400, 160);
+      const row = figma.createAutoLayout('VERTICAL'); row.resize(300, 100);
+      row.primaryAxisSizingMode = 'FIXED'; row.counterAxisSizingMode = 'FIXED';
+      const filled = on.createInstance(); row.appendChild(filled);
+      filled.resize(60, 20);
+      filled.layoutSizingHorizontal = 'FILL';
+      row.resize(500, 100);
+      return { scaled: [scaled.id, scaled.width, scaled.height], filled: [filled.id, filled.width] };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const o = r.json();
+    expect(o.scaled.slice(1)).toEqual([200, 80]);
+    expect(o.filled[1]).toBe(500);
+    const doc = reload();
+    const rootSize = (id: string) => {
+      const n = doc.getNodeById(id)!.data;
+      const key = guidToString(n.symbolData.symbolID);
+      return n.symbolData.symbolOverrides.find(
+        (e: any) => e.guidPath.guids.length === 1 && guidToString(e.guidPath.guids[0]) === key,
+      ).size;
+    };
+    expect(rootSize(o.scaled[0])).toEqual({ x: 200, y: 80 });
+    expect(rootSize(o.filled[0])).toEqual({ x: 500, y: 20 });
+  });
+
   it('record every change of their sizing as an override, with the value Figma stores', async () => {
     // Figma lays an instance out from its component and its overrides: a sizing change kept only
     // on the instance falls back to the component's (e.g. a fixed width back to hug).
