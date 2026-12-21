@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Fixed
+
+- Viewer: the items of the file, page and flow dropdowns were dark on the dark list, and readable only when highlighted. They are now white on the bar's dark grey.
+
 ## [0.4.1]
 
 ### Added
