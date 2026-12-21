@@ -6,10 +6,6 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
-### Fixed
-
-- Viewer: zooming with a touchpad or with Ctrl + mouse wheel jumped in large steps (about 2.7× per wheel step; many touchpads send wheel-sized steps). Each step is now capped and the zoom glides to its target, keeping the point under the cursor in place. Pinch on a precision touchpad still follows the fingers.
-
 ## [0.4.3]
 
 ### Added
@@ -22,6 +18,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
+- Viewer: zooming with a touchpad or with Ctrl + mouse wheel jumped in large steps (about 2.7× per wheel step; many touchpads send wheel-sized steps). Each step is now capped and the zoom glides to its target, keeping the point under the cursor in place. Pinch on a precision touchpad still follows the fingers.
 - `use_figma`: auto-height text inside an instance that layout made wider or narrower (for example a fill-width value whose neighbours were hidden) kept the height measured at its old width, so short text could wrap onto two lines. Its height is measured again at the new width, as for text outside instances.
 - `use_figma`: text inside instances changed in a call got its stored glyph layout for the size it had before that call's layout, so centred or right-aligned text was drawn shifted (seen after `detachInstance` and in file thumbnails).
 - A layer inside an instance resized with `resize()` kept its component's outline, so its content was clipped to the old size when drawn (for example an icon made larger). The old outline is dropped unless Figma stored one for the new size.
