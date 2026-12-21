@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Added
+
+- Extra tool `figtional_copy_nodes`: copies layers from one file into another (Figma's copy and paste between files, which Figma MCP has no tool for). The copies go into a chosen page, frame, section, group or component, at an optional x/y and position among its children. Components (with their component sets), styles, variables (with their collections), images and slot content come along; library assets the target already has in the same version are reused. Main components local to the source file are placed on the target page. Off by default, like the other extra tools.
+
 ### Changed
 
 - Viewer: the file switcher lists files by their path in the folder (for example `Backups/Plan (old).fig`) instead of the name stored in them, which copies of a file share. The stored name is shown beside it. The page selector, **Prototype** and **Present** moved to a second row under the top bar, which had run out of room.
