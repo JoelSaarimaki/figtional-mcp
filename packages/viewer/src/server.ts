@@ -2,7 +2,7 @@
  * Read-only web viewer for .fig files (PLAN.md §6). Serves a small static client and a JSON/PNG API
  * over the same Workspace (source scoping) as the MCP server. Binds to 127.0.0.1 only.
  */
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -57,7 +57,14 @@ class HttpError extends Error {
  * as copies of one file share that name.
  */
 function fileLabel(f: { path: string; source: string }): string {
-  const rel = relative(f.source, f.path);
+  // The file's path has links resolved (e.g. macOS's /var → /private/var); resolve the folder too.
+  let root = f.source;
+  try {
+    root = realpathSync(f.source);
+  } catch {
+    // The folder is gone; fall back to the file name below.
+  }
+  const rel = relative(root, f.path);
   return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.split(sep).join('/') : basename(f.path);
 }
 

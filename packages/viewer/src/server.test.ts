@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -152,12 +152,16 @@ describe('viewer server', () => {
 
 describe('file list', () => {
   it('lists files by their path in the folder, apart from the name stored in them', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'figtional-viewer-list-'));
+    const tmp = mkdtempSync(join(tmpdir(), 'figtional-viewer-list-'));
+    const root = join(tmp, 'designs');
+    // The folder is given through a link, as macOS's temp folder (/var → /private/var) is.
+    const link = join(tmp, 'link');
     try {
-      mkdirSync(join(root, 'Backups'));
+      mkdirSync(join(root, 'Backups'), { recursive: true });
+      symlinkSync(root, link, 'junction');
       writeFileSync(join(root, 'Plan.fig'), syntheticFig({ fileName: 'Plan' }));
       writeFileSync(join(root, 'Backups', 'Plan (old).fig'), syntheticFig({ fileName: 'Plan' }));
-      const s = createViewerServer(new Workspace({ sources: [{ dir: root, recursive: true }] }));
+      const s = createViewerServer(new Workspace({ sources: [{ dir: link, recursive: true }] }));
       await new Promise<void>((resolve) => s.listen(0, resolve));
       try {
         const res = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/api/files`);
@@ -170,7 +174,7 @@ describe('file list', () => {
         s.close();
       }
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 });
