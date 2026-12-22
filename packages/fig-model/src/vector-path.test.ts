@@ -34,6 +34,26 @@ describe('implicitFillRegions', () => {
     expect(filled.regions).toHaveLength(1);
     expect(networkToPathData(filled, 1, 1, true)).toBe('M0 0L10 0L10 10L0 10L0 0Z');
   });
+
+  it('leaves an open path unfilled', () => {
+    const seg = (start: number, end: number) => ({
+      styleID: 0,
+      start,
+      end,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 },
+    });
+    const line = {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+      ].map((p) => ({ styleID: 0, ...p })),
+      segments: [seg(1, 2), seg(0, 1)],
+      regions: [],
+    };
+    expect(implicitFillRegions(line as any).regions).toEqual([]);
+  });
 });
 
 describe('parsePathData', () => {

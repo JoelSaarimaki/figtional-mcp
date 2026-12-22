@@ -297,18 +297,23 @@ function shapePaths(b: SvgBuilder, n: NodeChange): { d: string; rule: string }[]
     }))
     .filter((g: { d?: string }) => g.d) as { d: string; rule: string }[];
   if (geo.length) return geo;
+  // Figma's stored outline wins even when it is empty (an open path has nothing to fill).
+  if (n.fillGeometry?.length) return [];
   const net = vectorNetworkOf(b, n);
   if (net) {
     const { sx, sy } = networkScale(n);
-    // A network without regions is still filled by Figma: its paths are filled as drawn, closed
-    // (verified: Figma stored fill outlines for a closed loop of segments without regions).
-    if (!net.regions.length && net.segments.length)
+    // A network without regions is still filled by Figma along its closed paths (verified: Figma
+    // stored a fill outline for a closed loop without regions, and an empty one for an open path).
+    if (!net.regions.length && net.segments.length) {
+      const filled = implicitFillRegions(net);
+      if (!filled.regions.length) return [];
       return [
         {
-          d: networkToPathData(implicitFillRegions(net), sx, sy, true, n.cornerRadius ?? 0),
+          d: networkToPathData(filled, sx, sy, true, n.cornerRadius ?? 0),
           rule: 'nonzero',
         },
       ];
+    }
     return net.regions.map((r) => ({
       d: networkToPathData({ ...net, regions: [r] }, sx, sy, true, n.cornerRadius ?? 0),
       rule: r.windingRule === 'ODD' ? 'evenodd' : 'nonzero',

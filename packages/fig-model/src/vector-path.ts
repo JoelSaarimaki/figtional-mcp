@@ -344,8 +344,10 @@ const f = (n: number) => String(Math.round(n * 1000) / 1000);
  */
 /**
  * The areas Figma fills for a network stored without regions: its segments walked as connected
- * paths (in any stored order and direction), each path closed for filling, with the non-zero rule.
- * Returns a network whose segments run along those paths and whose one region lists them.
+ * paths (in any stored order and direction); the paths that close on themselves are filled, with
+ * the non-zero rule. Open paths are not (verified: Figma stores an empty fill outline for an open
+ * filled path). Returns a network whose segments run along those paths and whose one region lists
+ * the closed ones.
  */
 export function implicitFillRegions(net: VectorNetwork): VectorNetwork {
   const touching = new Map<number, number[]>();
@@ -373,9 +375,9 @@ export function implicitFillRegions(net: VectorNetwork): VectorNetwork {
       at = forward ? s.end : s.start;
       k = (touching.get(at) ?? []).find((j) => !used.has(j));
     }
-    loops.push(loop);
+    if (at === net.segments[first]!.start) loops.push(loop);
   }
-  return { ...net, segments, regions: [{ styleID: 0, windingRule: 'NONZERO', loops }] };
+  return { ...net, segments, regions: loops.length ? [{ styleID: 0, windingRule: 'NONZERO', loops }] : [] };
 }
 
 export function networkToPathData(
