@@ -541,7 +541,14 @@ export class FigDocument {
     }
     // A parent whose size differs from its source without Figma's stored layout for this child
     // (e.g. an instance resized by use_figma): place the child by its constraints, as Figma does.
-    if (resize && !d?.size && !d?.transform) applyConstraints(data, resize, src, sizeOverride);
+    if (resize && !d?.size && !d?.transform)
+      applyConstraints(
+        data,
+        resize,
+        src,
+        sizeOverride,
+        isGroupData(data) ? this.rawChildren(guidToString(src.guid)) : undefined,
+      );
     this.applyComponentProps(data, ctx);
     // A swapped nested instance looks like its new component at the root, except for overrides.
     const swapped = data.type === 'INSTANCE' ? this.effectiveSymbolId(data) : undefined;
@@ -734,11 +741,17 @@ function resizeOf(parent: NodeChange, from: any, to: any): ParentResize | undefi
 }
 
 /** Moves and resizes an expanded child for its parent's new size (see constrainChild). */
-function applyConstraints(data: NodeChange, r: ParentResize, src: NodeChange, keepSize?: any): void {
+function applyConstraints(
+  data: NodeChange,
+  r: ParentResize,
+  src: NodeChange,
+  keepSize?: any,
+  groupChildren?: NodeChange[],
+): void {
   // Constraints move the layer from where the component has it; an overridden size stays.
   const g = keepSize
     ? constrainChild(r.parent, { ...data, size: src.size }, r.from, r.to, keepSize)
-    : constrainChild(r.parent, data, r.from, r.to);
+    : constrainChild(r.parent, data, r.from, r.to, undefined, groupChildren);
   if (!g) return;
   data.transform = { ...(data.transform ?? IDENTITY), m02: g.x, m12: g.y };
   const old = data.size ?? { x: 0, y: 0 };

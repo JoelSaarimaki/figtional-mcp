@@ -16,7 +16,8 @@ export function vectorsMembers(rt: PluginRuntime) {
       if (this.type !== 'POLYGON' && this.type !== 'STAR') throw typeError('pointCount', this.type);
       if (!Number.isInteger(v) || v < 3) throw new Error('pointCount must be an integer of at least 3');
       editRaw(this.id, { count: v });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get innerRadius(): number {
       if (this.type !== 'STAR') throw typeError('innerRadius', this.type);
@@ -26,7 +27,8 @@ export function vectorsMembers(rt: PluginRuntime) {
       if (this.type !== 'STAR') throw typeError('innerRadius', this.type);
       if (typeof v !== 'number' || v < 0 || v > 1) throw new Error('innerRadius must be between 0 and 1');
       editRaw(this.id, { starInnerScale: v });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get arcData() {
       if (this.type !== 'ELLIPSE') throw typeError('arcData', this.type);
@@ -50,7 +52,8 @@ export function vectorsMembers(rt: PluginRuntime) {
       editRaw(this.id, {
         arcData: { startingAngle: v.startingAngle, endingAngle: v.endingAngle, innerRadius: v.innerRadius },
       });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
 
     // ------------------------------------------------ boolean operations
@@ -121,7 +124,8 @@ export function vectorsMembers(rt: PluginRuntime) {
           transformSubpaths(open, toParent),
         ),
       );
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get vectorNetwork() {
       this.requireVector('vectorNetwork');
@@ -193,7 +197,8 @@ export function vectorsMembers(rt: PluginRuntime) {
           normalizedSize: { ...size },
         },
       });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
   };
 }

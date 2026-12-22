@@ -364,7 +364,8 @@ export class EditSession {
   constrainChildren(parent: NodeChange, from: { x: number; y: number }, to: { x: number; y: number }): void {
     if (parent.type === 'INSTANCE' || !sizeChanged(from, to)) return;
     for (const c of this.doc.rawChildren(guidToString(parent.guid))) {
-      const g = constrainChild(parent, c, from, to);
+      const kids = isGroupData(c) ? this.doc.rawChildren(guidToString(c.guid)) : undefined;
+      const g = constrainChild(parent, c, from, to, undefined, kids);
       if (!g) continue;
       c.transform = { ...(c.transform ?? IDENTITY), m02: g.x, m12: g.y };
       const old = { x: c.size?.x ?? 0, y: c.size?.y ?? 0 };

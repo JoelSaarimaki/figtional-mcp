@@ -35,21 +35,24 @@ export function paintMembers(rt: PluginRuntime) {
       editRaw(this.id, { strokePaints: v.map((p, i) => paintFromPlugin(doc, p, `[${i}]`)) });
       detachStyle(this.id, 'styleIdForStrokeFill');
       if (this._d.strokeWeight === undefined) editRaw(this.id, { strokeWeight: 1 });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get strokeWeight(): any {
       return this._d.borderStrokeWeightsIndependent ? MIXED : (this._d.strokeWeight ?? 1);
     }
     set strokeWeight(v: number) {
       editRaw(this.id, { strokeWeight: Number(v), borderStrokeWeightsIndependent: false });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get strokeAlign() {
       return this._d.strokeAlign ?? 'CENTER';
     }
     set strokeAlign(v: string) {
       editRaw(this.id, { strokeAlign: v });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get dashPattern() {
       return deepFreeze([...(this._d.dashPattern ?? [])]);
@@ -90,7 +93,8 @@ export function paintMembers(rt: PluginRuntime) {
         borderLeftWeight: sideWeight(this._d, 'borderLeftWeight'),
         [field]: Number(v),
       });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get effects() {
       return deepFreeze((this._d.effects ?? []).map(effectToPlugin));
@@ -118,7 +122,8 @@ export function paintMembers(rt: PluginRuntime) {
       ];
       if (!caps.includes(v)) throw new Error(`Invalid strokeCap "${v}"`);
       editRaw(this.id, { strokeCap: v });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get strokeJoin(): string {
       return this._d.strokeJoin ?? 'MITER';
@@ -126,7 +131,8 @@ export function paintMembers(rt: PluginRuntime) {
     set strokeJoin(v: string) {
       if (!['MITER', 'BEVEL', 'ROUND'].includes(v)) throw new Error(`Invalid strokeJoin "${v}"`);
       editRaw(this.id, { strokeJoin: v });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get cornerSmoothing(): number {
       return this._d.cornerSmoothing ?? 0;
@@ -134,7 +140,8 @@ export function paintMembers(rt: PluginRuntime) {
     set cornerSmoothing(v: number) {
       if (typeof v !== 'number' || v < 0 || v > 1) throw new Error('cornerSmoothing must be between 0 and 1');
       editRaw(this.id, { cornerSmoothing: v });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     set cornerRadius(v: number) {
       editRaw(this.id, {
@@ -145,7 +152,8 @@ export function paintMembers(rt: PluginRuntime) {
         rectangleBottomLeftCornerRadius: Number(v),
         rectangleBottomRightCornerRadius: Number(v),
       });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     setCorner(field: string, v: number) {
       const r = this._d.cornerRadius ?? 0;
@@ -158,7 +166,8 @@ export function paintMembers(rt: PluginRuntime) {
         rectangleBottomRightCornerRadius: d.rectangleBottomRightCornerRadius ?? r,
         [field]: Number(v),
       });
-      session.invalidateGeometry(session.raw(this.id));
+      // A layer inside an instance: setOverride already dropped its stored layout.
+      if (!this._s.isInstanceSublayer) session.invalidateGeometry(session.raw(this.id));
     }
     get topLeftRadius() {
       return this._d.rectangleTopLeftCornerRadius ?? this._d.cornerRadius ?? 0;

@@ -119,6 +119,35 @@ describe('resize() and constraints', () => {
     expect(r.json()).toEqual([160, 30, 30]);
   });
 
+  it("resizes a group by its children's constraints, in a frame and in an instance", async () => {
+    const r = await run(`
+      const make = (frame) => {
+        frame.resize(24, 100);
+        const a = figma.createRectangle(); a.resize(24, 50); a.y = 50; frame.appendChild(a);
+        const b = figma.createRectangle(); b.resize(12, 50); b.y = 50; frame.appendChild(b);
+        const g = figma.group([a, b], frame);
+        a.constraints = { horizontal: 'SCALE', vertical: 'SCALE' };
+        b.constraints = { horizontal: 'SCALE', vertical: 'SCALE' };
+        return g;
+      };
+      const frame = figma.createFrame(); const g = make(frame);
+      frame.resize(113, 100);
+      const comp = figma.createComponent(); make(comp);
+      const inst = comp.createInstance(); inst.resize(113, 100);
+      const ig = inst.findOne(n => n.type === 'GROUP');
+      const box = n => [n.x, n.y, n.width, n.height].map(v => Math.round(v * 100) / 100);
+      return { frame: [box(g), ...g.children.map(box)], inst: [box(ig), ...ig.children.map(box)] };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const want = [
+      [0, 50, 113, 50],
+      [0, 50, 113, 50],
+      [0, 50, 56.5, 50],
+    ];
+    expect(r.json().frame).toEqual(want);
+    expect(r.json().inst).toEqual(want);
+  });
+
   it('applies constraints to the bounding box of a rotated child', async () => {
     const r = await run(`
       const box = figma.createFrame(); box.resize(100, 100);
@@ -143,6 +172,22 @@ function kidsBox(kids: any[], name: string) {
 }
 
 describe('overrides inside nested instances', () => {
+  it('sets strokes and stroke weight on a layer inside an instance', async () => {
+    const r = await run(`
+      const comp = figma.createComponent(); comp.resize(40, 40);
+      const v = figma.createVector(); comp.appendChild(v);
+      v.vectorPaths = [{ windingRule: 'NONE', data: 'M 0 0 L 40 40' }];
+      v.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 1 } }];
+      const inst = comp.createInstance();
+      const line = inst.findOne(n => n.type === 'VECTOR');
+      line.strokes = [{ type: 'SOLID', color: { r: 0, g: 1, b: 0 } }];
+      line.strokeWeight = 3;
+      return { g: line.strokes[0].color.g, w: line.strokeWeight, main: v.strokes[0].color.b };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    expect(r.json()).toEqual({ g: 1, w: 3, main: 1 });
+  });
+
   it('stores them at the full path from the outermost instance', async () => {
     const r = await run(`
       await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
