@@ -18,6 +18,7 @@ import {
   type SceneNode,
   invert,
   isGroupData,
+  implicitFillRegions,
   networkToPathData,
   resolveVariableAt,
   measureText,
@@ -299,6 +300,15 @@ function shapePaths(b: SvgBuilder, n: NodeChange): { d: string; rule: string }[]
   const net = vectorNetworkOf(b, n);
   if (net) {
     const { sx, sy } = networkScale(n);
+    // A network without regions is still filled by Figma: its paths are filled as drawn, closed
+    // (verified: Figma stored fill outlines for a closed loop of segments without regions).
+    if (!net.regions.length && net.segments.length)
+      return [
+        {
+          d: networkToPathData(implicitFillRegions(net), sx, sy, true, n.cornerRadius ?? 0),
+          rule: 'nonzero',
+        },
+      ];
     return net.regions.map((r) => ({
       d: networkToPathData({ ...net, regions: [r] }, sx, sy, true, n.cornerRadius ?? 0),
       rule: r.windingRule === 'ODD' ? 'evenodd' : 'nonzero',

@@ -1,4 +1,4 @@
-import { FigArchive, encodePathCommands } from '@figtional/fig-format';
+import { FigArchive, encodePathCommands, encodeVectorNetwork } from '@figtional/fig-format';
 import { FigDocument } from '@figtional/fig-model';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
@@ -72,6 +72,45 @@ describe('renderSvg strokes per side', () => {
       `<rect x="0" y="${node.height - 2}" width="${node.width}" height="2" fill="#0000ff"/>`,
     );
     expect(svg).not.toContain('stroke="#0000ff"');
+  });
+});
+
+describe('renderSvg vector networks without regions', () => {
+  it('fills the closed paths of a network stored without regions, as Figma does', () => {
+    const d = doc();
+    const seg = (start: number, end: number) => ({
+      styleID: 0,
+      start,
+      end,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 },
+    });
+    const net = {
+      vertices: [
+        { styleID: 0, x: 0, y: 0 },
+        { styleID: 0, x: 20, y: 0 },
+        { styleID: 0, x: 20, y: 20 },
+        { styleID: 0, x: 0, y: 20 },
+      ],
+      segments: [seg(0, 1), seg(3, 0), seg(1, 2), seg(3, 2)],
+      regions: [],
+    };
+    d.message.blobs.push({ bytes: encodeVectorNetwork(net as any) });
+    d.message.nodeChanges.push({
+      guid: { sessionID: 9, localID: 1 },
+      phase: 'CREATED',
+      type: 'VECTOR',
+      name: 'area',
+      parentIndex: { guid: { sessionID: 1, localID: 2 }, position: '~' },
+      size: { x: 20, y: 20 },
+      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+      fillPaints: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }],
+      vectorData: { vectorNetworkBlob: d.message.blobs.length - 1, normalizedSize: { x: 20, y: 20 } },
+    });
+    d.reindex();
+    const { svg } = renderSvg(d, d.getNodeById('9:1')!);
+    expect(svg).toContain('d="M0 0L20 0L20 20L0 20L0 0Z"');
+    expect(svg).toContain('fill="#ff0000"');
   });
 });
 

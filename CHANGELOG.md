@@ -8,6 +8,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
+- A filled vector whose network has no fill regions was drawn without its fill once its stored outline was dropped (for example after the vector was resized). Figma fills such a network along its paths, closing them; screenshots and the viewer now do the same, following the paths in any stored segment order and direction.
 - Layers inside an auto-layout instance that an enclosing instance gives another size (for example a link whose text an enclosing component makes longer) could be drawn where the component has them: Figma stores only their sizes there and lays out their positions when it draws, so a layer after a hidden one (such as a hidden icon) still sat after it and overlapped the next layer. Such content is now placed by auto layout, as in Figma.
 
 ## [0.4.4]

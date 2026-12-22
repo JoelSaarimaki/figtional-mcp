@@ -342,6 +342,42 @@ const f = (n: number) => String(Math.round(n * 1000) / 1000);
  * size. With `cornerRadius` (in output units, Figma's VectorNode.cornerRadius), corners where two
  * straight segments meet are rounded with circular arcs, shrunk where a segment is too short.
  */
+/**
+ * The areas Figma fills for a network stored without regions: its segments walked as connected
+ * paths (in any stored order and direction), each path closed for filling, with the non-zero rule.
+ * Returns a network whose segments run along those paths and whose one region lists them.
+ */
+export function implicitFillRegions(net: VectorNetwork): VectorNetwork {
+  const touching = new Map<number, number[]>();
+  net.segments.forEach((s, k) => {
+    for (const v of [s.start, s.end]) touching.set(v, [...(touching.get(v) ?? []), k]);
+  });
+  const used = new Set<number>();
+  const segments: VectorNetwork['segments'] = [];
+  const loops: number[][] = [];
+  for (let first = 0; first < net.segments.length; first++) {
+    if (used.has(first)) continue;
+    const loop: number[] = [];
+    let k: number | undefined = first;
+    let at = net.segments[first]!.start;
+    while (k !== undefined) {
+      used.add(k);
+      const s: VectorNetwork['segments'][number] = net.segments[k]!;
+      const forward: boolean = s.start === at;
+      segments.push(
+        forward
+          ? s
+          : { ...s, start: s.end, end: s.start, tangentStart: s.tangentEnd, tangentEnd: s.tangentStart },
+      );
+      loop.push(segments.length - 1);
+      at = forward ? s.end : s.start;
+      k = (touching.get(at) ?? []).find((j) => !used.has(j));
+    }
+    loops.push(loop);
+  }
+  return { ...net, segments, regions: [{ styleID: 0, windingRule: 'NONZERO', loops }] };
+}
+
 export function networkToPathData(
   net: VectorNetwork,
   sx = 1,

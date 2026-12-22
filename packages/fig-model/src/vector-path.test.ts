@@ -2,12 +2,39 @@ import { FigArchive, decodeVectorNetwork, encodeVectorNetwork } from '@figtional
 import { describe, expect, it } from 'vitest';
 import { REF, hasRef } from '../../../test/references.js';
 import {
+  implicitFillRegions,
   networkToPathData,
   parsePathData,
   subpathBounds,
   subpathsToNetwork,
   transformSubpaths,
 } from './vector-path.js';
+
+describe('implicitFillRegions', () => {
+  it('walks a region-less network as connected paths, whatever the stored order and direction', () => {
+    const seg = (start: number, end: number) => ({
+      styleID: 0,
+      start,
+      end,
+      tangentStart: { x: 0, y: 0 },
+      tangentEnd: { x: 0, y: 0 },
+    });
+    const square = {
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        { x: 10, y: 10 },
+        { x: 0, y: 10 },
+      ].map((p) => ({ styleID: 0, ...p })),
+      // A closed loop stored out of order, one segment pointing backwards.
+      segments: [seg(0, 1), seg(3, 0), seg(1, 2), seg(3, 2)],
+      regions: [],
+    };
+    const filled = implicitFillRegions(square as any);
+    expect(filled.regions).toHaveLength(1);
+    expect(networkToPathData(filled, 1, 1, true)).toBe('M0 0L10 0L10 10L0 10L0 0Z');
+  });
+});
 
 describe('parsePathData', () => {
   it('handles absolute and relative lines, H/V and implicit repeats', () => {
