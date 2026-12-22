@@ -1,7 +1,7 @@
 /** Pure helpers of the Plugin API layer: paint/effect conversion, keys, lookups, colours. */
 import { createHash } from 'node:crypto';
 import { type NodeChange, guidToString } from '@figtional/fig-format';
-import { type FigDocument, normalizeNodeId, resolveVariable } from '@figtional/fig-model';
+import { type FigDocument, isInternalPage, normalizeNodeId, resolveVariable } from '@figtional/fig-model';
 import { imageInfo } from './image-size.js';
 import { FigtionalUnsupported } from './unsupported.js';
 export const MIXED = Symbol('figma.mixed');
@@ -360,3 +360,17 @@ export const OVERRIDE_FIELD_NAMES: Record<string, string> = {
   styleIdForFill: 'fillStyleId',
   layoutGrids: 'layoutGrids',
 };
+
+/**
+ * The library component (or component set) that `n` belongs to, when it is one: a copy of a library
+ * component kept on the file's internal page. Figma calls these remote; they are read-only.
+ */
+export function remoteComponentOf(doc: FigDocument, n: NodeChange): NodeChange | undefined {
+  let component: NodeChange | undefined;
+  for (let p: NodeChange | undefined = n; p;) {
+    if (isInternalPage(p)) return component;
+    if ((p.type === 'SYMBOL' || p.isStateGroup) && (p.componentKey || p.sourceLibraryKey)) component = p;
+    p = p.parentIndex ? doc.nodes.get(guidToString(p.parentIndex.guid)) : undefined;
+  }
+  return undefined;
+}

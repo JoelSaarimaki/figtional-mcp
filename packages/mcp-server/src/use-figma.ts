@@ -18,6 +18,7 @@ import { EditSession, FigDocument } from '@figtional/fig-model';
 import { drawnFontNote, measuredFontNote } from './font-notes.js';
 import { thumbnailUpdate, touchesThumbnail } from './thumbnails.js';
 import { type ApiContext, createFigmaApi } from './plugin-api.js';
+import { remoteComponentOf } from './plugin-values.js';
 import type { FileEntry, Workspace } from './workspace.js';
 
 export interface UseFigmaResult {
@@ -168,6 +169,7 @@ export async function runUseFigma(
         }),
       ]).finally(() => clearTimeout(timer));
       const text = serialise(result);
+      refuseRemoteEdits(doc, session.touched);
       session.commit();
       let saved: string | undefined;
       if (session.changed) {
@@ -205,6 +207,22 @@ export async function runUseFigma(
       };
     }
   });
+}
+
+/**
+ * Library components are read-only in a file that uses them: Figma's plugin API throws when a
+ * script changes one (`remote` is true), and Figma replaces their content from the library. A
+ * change to one is refused, so the whole call is (nothing is saved).
+ */
+function refuseRemoteEdits(doc: FigDocument, touched: Iterable<string>): void {
+  for (const id of touched) {
+    const n = doc.nodes.get(id);
+    const remote = n && remoteComponentOf(doc, n);
+    if (remote)
+      throw new Error(
+        `Cannot change "${remote.name}": it is a library component (remote = true), which is read-only in this file, as in Figma. Change it in its library file, or make a local component (for example from a detached instance) and use that.`,
+      );
+  }
 }
 
 /**

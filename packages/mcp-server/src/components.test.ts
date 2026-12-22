@@ -1,7 +1,7 @@
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FigArchive, guidToString } from '@figtional/fig-format';
+import { FigArchive, encodeCanvas, guidToString, saveFigArchive } from '@figtional/fig-format';
 import { FigDocument } from '@figtional/fig-model';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { syntheticFig } from '../../../test/synthetic.js';
@@ -356,6 +356,41 @@ describe('variants', () => {
         v.variantPropSpecs.map((s: any) => `${defs.get(guidToString(s.propDefId))}=${s.value}`).join(', '),
       );
     expect(stored).toEqual(['Size=Small, Tone=Light', 'Size=Medium, Tone=Light', 'Size=Small, Tone=Dark']);
+  });
+
+  it('treats library components as read-only (remote), as Figma does', async () => {
+    const r = await run(`${SET} return { set: set.id, small: set.children[0].id };`);
+    expect(r.ok, r.text).toBe(true);
+    const ids = r.json();
+    // Make the set a library copy: on the internal page, with a library key.
+    const a = FigArchive.open(file);
+    const c = a.decodeCanvas();
+    const set = (c.message.nodeChanges as any[]).find((n) => guidToString(n.guid) === ids.set);
+    set.parentIndex = { guid: { sessionID: 0, localID: 2 }, position: '!' };
+    set.sourceLibraryKey = 'lk-test';
+    saveFigArchive(a, file, { canvas: encodeCanvas(c) });
+    const read = await run(`
+      const set = await figma.getNodeByIdAsync('${ids.set}');
+      return [set.remote, set.children[0].remote, figma.createComponent().remote];
+    `);
+    expect(read.json()).toEqual([true, true, false]);
+    for (const edit of [
+      `(await figma.getNodeByIdAsync('${ids.small}')).name = 'Size=Tiny';`,
+      `const s = await figma.getNodeByIdAsync('${ids.set}'); s.appendChild(s.children[0].clone());`,
+      `(await figma.getNodeByIdAsync('${ids.small}')).findOne(n => n.type === 'RECTANGLE').resize(20, 20);`,
+    ]) {
+      const e = await run(edit);
+      expect(e.ok).toBe(false);
+      expect(e.text).toContain('library component');
+    }
+    // Instances of it can still be made and changed.
+    const inst = await run(`
+      const i = (await figma.getNodeByIdAsync('${ids.small}')).createInstance();
+      i.x = 500;
+      return i.mainComponent.id;
+    `);
+    expect(inst.ok, inst.text).toBe(true);
+    expect(inst.json()).toBe(ids.small);
   });
 
   it('switches variants with setProperties and keeps other property values', async () => {
