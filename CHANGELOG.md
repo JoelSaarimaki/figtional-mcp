@@ -6,6 +6,10 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+### Fixed
+
+- Layers inside an auto-layout instance that an enclosing instance gives another size (for example a link whose text an enclosing component makes longer) could be drawn where the component has them: Figma stores only their sizes there and lays out their positions when it draws, so a layer after a hidden one (such as a hidden icon) still sat after it and overlapped the next layer. Such content is now placed by auto layout, as in Figma.
+
 ## [0.4.4]
 
 ### Fixed

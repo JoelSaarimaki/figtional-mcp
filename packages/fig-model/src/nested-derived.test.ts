@@ -93,6 +93,99 @@ describe('nested instances changed by an enclosing instance', () => {
     expect(vec.height).toBeCloseTo(886 * 0.024);
   });
 
+  it('lays out the content of a resized auto-layout nested instance where Figma stored only sizes', () => {
+    // "Link": an auto-layout row of an icon and a text. "Legend" uses it with the icon hidden (its
+    // own derived layout puts the text at 0). An instance of Legend makes the text longer; Figma
+    // stores the Link's new size and the text's size, but no position for the text.
+    const doc = FigDocument.fromArchive(FigArchive.fromBytes(syntheticFig()));
+    doc.message.nodeChanges.push(
+      {
+        guid: g(2, 1),
+        phase: 'CREATED',
+        type: 'SYMBOL',
+        name: 'Link',
+        parentIndex: parent(0, 2, '!'),
+        size: { x: 61, y: 16 },
+        transform: at(0, 0),
+        stackMode: 'HORIZONTAL',
+        stackSpacing: 5,
+        stackCounterSizing: 'RESIZE_TO_FIT',
+      },
+      {
+        guid: g(2, 2),
+        phase: 'CREATED',
+        type: 'ROUNDED_RECTANGLE',
+        name: 'icon',
+        parentIndex: parent(2, 1, '!'),
+        size: { x: 16, y: 16 },
+        transform: at(0, 0),
+      },
+      {
+        guid: g(2, 3),
+        phase: 'CREATED',
+        type: 'TEXT',
+        name: 'label',
+        parentIndex: parent(2, 1, '"'),
+        size: { x: 40, y: 15 },
+        transform: at(21, 0),
+        textData: { characters: 'Link' },
+      },
+      {
+        guid: g(5, 1),
+        phase: 'CREATED',
+        type: 'SYMBOL',
+        name: 'Legend',
+        parentIndex: parent(0, 1, '$'),
+        size: { x: 200, y: 16 },
+        transform: at(600, 0),
+      },
+      {
+        guid: g(5, 2),
+        phase: 'CREATED',
+        type: 'INSTANCE',
+        name: 'Link',
+        parentIndex: parent(5, 1, '!'),
+        size: { x: 40, y: 15 },
+        transform: at(0, 0),
+        stackMode: 'HORIZONTAL',
+        stackSpacing: 5,
+        stackCounterSizing: 'RESIZE_TO_FIT',
+        symbolData: {
+          symbolID: g(2, 1),
+          symbolOverrides: [{ guidPath: { guids: [g(2, 2)] }, visible: false }],
+        },
+        derivedSymbolData: [{ guidPath: { guids: [g(2, 3)] }, size: { x: 40, y: 15 }, transform: at(0, 0) }],
+      },
+      {
+        guid: g(6, 1),
+        phase: 'CREATED',
+        type: 'INSTANCE',
+        name: 'Legend',
+        parentIndex: parent(0, 1, '%'),
+        size: { x: 200, y: 16 },
+        transform: at(800, 0),
+        symbolData: {
+          symbolID: g(5, 1),
+          symbolOverrides: [
+            { guidPath: { guids: [g(5, 2), g(2, 3)] }, textData: { characters: 'A longer link' } },
+          ],
+        },
+        derivedSymbolData: [
+          { guidPath: { guids: [g(5, 2)] }, size: { x: 87, y: 15 }, transform: at(0, 0) },
+          { guidPath: { guids: [g(5, 2), g(2, 3)] }, size: { x: 87, y: 15 } },
+        ],
+      },
+    );
+    doc.reindex();
+    const text = doc.getNodeById('I6:1;5:2;2:3')!;
+    expect(text.width).toBe(87);
+    expect(text.relativeTransform.m02).toBe(0); // not 21: the hidden icon takes no space
+    // A visible icon pushes the text along as before.
+    doc.nodes.get('5:2')!.symbolData.symbolOverrides = [];
+    doc.reindex();
+    expect(doc.getNodeById('I6:1;5:2;2:3')!.relativeTransform.m02).toBe(21);
+  });
+
   it("drops a nested instance's text layout when the enclosing instance changes the text", () => {
     const doc = FigDocument.fromArchive(FigArchive.fromBytes(syntheticFig()));
     const layout = { glyphs: [], baselines: [] };

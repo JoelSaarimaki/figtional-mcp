@@ -10,6 +10,7 @@ import {
 import { INSTANCE_FIELDS } from './instance-fields.js';
 import { IDENTITY, type Rect, multiply, transformedBounds } from './matrix.js';
 import { constrainChild, sizeChanged } from './constraints.js';
+import { computeLayout, placeInBox, stackProps } from './layout.js';
 
 /** Node types as the Plugin API names them, keyed by .fig type. */
 export const PLUGIN_TYPE: Record<string, string> = {
@@ -62,6 +63,8 @@ export class SceneNode {
   inSlot = false;
   /** True for a nested instance whose enclosing instance gives it another size than its source. */
   nestedResized = false;
+  /** True for a layer inside an instance whose position Figma stored (derived `transform`). */
+  placedByFigma = false;
 
   constructor(
     readonly doc: FigDocument,
@@ -149,7 +152,10 @@ export class SceneNode {
   }
 
   get children(): SceneNode[] {
-    if (!this.childCache) this.childCache = this.doc.buildChildren(this);
+    if (!this.childCache) {
+      this.childCache = this.doc.buildChildren(this);
+      if (this.nestedResized) this.doc.placeNestedContent(this);
+    }
     return this.childCache;
   }
 
@@ -461,6 +467,30 @@ export class FigDocument {
     return this.rawChildren(guidToString(symbol.guid)).map((c) => this.instanceNode(c, inst, ctx, resize));
   }
 
+  /**
+   * Places the content of an auto-layout instance that its enclosing instance gives another size.
+   * Its own stored layout is for its old size, and Figma often stores only sizes for its content
+   * in the enclosing instance (it lays positions out at draw time), so layers without a stored
+   * position would keep their position in the component: a hidden first child (e.g. an icon) still
+   * pushed the next one along. Auto layout places them from the sizes instead, as Figma does.
+   */
+  placeNestedContent(inst: SceneNode): void {
+    if (!stackProps(inst.data)) return;
+    const { boxes } = computeLayout(inst);
+    for (const [n, b] of boxes) {
+      if (n === inst || n.placedByFigma || !n.parent || n.data.stackPositioning === 'ABSOLUTE') continue;
+      if (!stackProps(n.parent.data)) continue;
+      // Only this instance's own layers: nested instances place their content themselves.
+      let own = true;
+      for (let p: SceneNode | undefined = n.parent; p && p !== inst; p = p.parent)
+        if (p.figType === 'INSTANCE') own = false;
+      if (!own) continue;
+      const t = n.relativeTransform;
+      const g = placeInBox(t, n.width, n.height, b);
+      n.data.transform = { ...t, m02: g.transform.m02, m12: g.transform.m12 };
+    }
+  }
+
   private expandInstanceDescendant(node: SceneNode): SceneNode[] {
     const ctx = node.instanceContext!;
     // guidPath only lists nested instances (plus the target), not intermediate frames (verified),
@@ -535,6 +565,7 @@ export class FigDocument {
     }
     const id = `${ctx.idPrefix};${guidToString(overrideId(src))}`;
     const s = new SceneNode(this, id, data, parent, { ...ctx, path: ctx.path });
+    if (d?.transform) s.placedByFigma = true;
     if (
       data.type === 'INSTANCE' &&
       src.size &&
