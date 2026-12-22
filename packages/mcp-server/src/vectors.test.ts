@@ -171,4 +171,34 @@ describe('vectors', () => {
     expect(dark(40, 20)).toBe(true);
     expect(dark(50, 45)).toBe(true);
   });
+
+  it("gives the network at the node's size and fits the node to a network set outside it", async () => {
+    const r = await run(`
+      const v = figma.createVector();
+      v.x = 100; v.y = 50;
+      v.vectorPaths = [{ windingRule: 'NONE', data: 'M 0 0 L 10 20 L 20 10' }];
+      v.resize(40, 40);
+      const scaled = v.vectorNetwork.vertices;
+      const paths = v.vectorPaths[0].data;
+      // A vertex moved above and left of the node's corner: the drawing stays put.
+      const net = v.vectorNetwork;
+      await v.setVectorNetworkAsync({ ...net, vertices: [{ x: -10, y: -5 }, net.vertices[1], net.vertices[2]] });
+      return { scaled, paths, pos: [v.x, v.y], size: [v.width, v.height], after: v.vectorNetwork.vertices };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const o = r.json();
+    expect(o.scaled).toEqual([
+      { x: 0, y: 0 },
+      { x: 20, y: 40 },
+      { x: 40, y: 20 },
+    ]);
+    expect(o.paths).toBe('M 0 0 L 20 40 L 40 20');
+    expect(o.pos).toEqual([90, 45]);
+    expect(o.size).toEqual([50, 45]);
+    expect(o.after).toEqual([
+      { x: 0, y: 0 },
+      { x: 30, y: 45 },
+      { x: 50, y: 25 },
+    ]);
+  });
 });

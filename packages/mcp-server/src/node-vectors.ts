@@ -126,13 +126,19 @@ export function vectorsMembers(rt: PluginRuntime) {
     get vectorNetwork() {
       this.requireVector('vectorNetwork');
       const net: VectorNetwork = networkOf(this._d);
+      // The file stores the network at normalizedSize; Figma gives it at the node's size (as
+      // vectorPaths), e.g. for a vector resized after it was drawn.
+      const ns = this._d.vectorData?.normalizedSize;
+      const sx = ns?.x ? this.width / ns.x : 1;
+      const sy = ns?.y ? this.height / ns.y : 1;
+      const at = (p: { x: number; y: number }) => ({ x: p.x * sx, y: p.y * sy });
       return deepFreeze({
-        vertices: net.vertices.map((p) => ({ x: p.x, y: p.y })),
+        vertices: net.vertices.map(at),
         segments: net.segments.map((s) => ({
           start: s.start,
           end: s.end,
-          tangentStart: { ...s.tangentStart },
-          tangentEnd: { ...s.tangentEnd },
+          tangentStart: at(s.tangentStart),
+          tangentEnd: at(s.tangentEnd),
         })),
         regions: net.regions.map((r) => ({
           windingRule: r.windingRule === 'ODD' ? 'EVENODD' : 'NONZERO',
@@ -162,13 +168,26 @@ export function vectorsMembers(rt: PluginRuntime) {
         windingRule: r.windingRule === 'EVENODD' ? 'ODD' : 'NONZERO',
         loops: (r.loops ?? []).map((l: number[]) => [...l]),
       }));
+      // As in Figma, the node takes the network's bounds and the drawing stays where it is: a
+      // vertex left or above the node's corner moves the node, and the network is stored from
+      // the new corner.
       const xs = vertices.map((p: any) => p.x);
       const ys = vertices.map((p: any) => p.y);
-      const w = xs.length ? Math.max(...xs) - Math.min(0, ...xs) : 0;
-      const h = ys.length ? Math.max(...ys) - Math.min(0, ...ys) : 0;
-      const size = { x: w, y: h };
+      const minX = xs.length ? Math.min(...xs) : 0;
+      const minY = ys.length ? Math.min(...ys) : 0;
+      for (const p of vertices) {
+        p.x -= minX;
+        p.y -= minY;
+      }
+      const size = { x: xs.length ? Math.max(...xs) - minX : 0, y: ys.length ? Math.max(...ys) - minY : 0 };
+      const t = this._d.transform ?? IDENTITY_T;
       editRaw(this.id, {
         size,
+        transform: {
+          ...t,
+          m02: t.m02 + t.m00 * minX + t.m01 * minY,
+          m12: t.m12 + t.m10 * minX + t.m11 * minY,
+        },
         vectorData: {
           vectorNetworkBlob: session.addBlob(encodeVectorNetwork({ vertices, segments, regions })),
           normalizedSize: { ...size },
