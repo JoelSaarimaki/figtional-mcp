@@ -14,6 +14,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 - `vectorNetwork` gave a vector's network as the file stores it, at the size the vector was drawn at, so the vertices of a vector resized since then did not match the drawing (`vectorPaths` was right). It now gives the network at the node's size, as Figma does. `setVectorNetworkAsync` now fits the node to the new network's bounds and keeps the drawing in place when a vertex lies above or left of the node's corner.
 - A group in a resized frame or instance kept its own size when its children use constraints such as SCALE, so its content did not follow the resize (for example a shape drawn in a narrow component and stretched by an instance). As in Figma, a group has no constraints of its own: its children follow theirs, relative to the frame around the group, and the group fits around them.
 - Setting `strokes`, `strokeWeight`, `strokeAlign`, `strokeJoin` or a few other stroke and corner properties on a layer inside an instance failed with "The node with id … does not exist". They are now stored as overrides, like fills.
+- Switching a nested instance to another variant kept the outer instance's stored layout for the old variant's layers. Figma could then alternate between that stored layout and the one it computes. The stored layout of the swapped content is now dropped, so Figma lays it out again.
 
 ## [0.4.4]
 

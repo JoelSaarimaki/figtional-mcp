@@ -651,8 +651,10 @@ export class ComponentOps {
       // Setting the values it already has is no switch: the instance keeps its layout.
       if (guidToString(target.guid) === guidToString(main.data.guid)) {
         // nothing to swap
-      } else if (inst.isInstanceSublayer) fields.overriddenSymbolID = { ...target.guid };
-      else {
+      } else if (inst.isInstanceSublayer) {
+        fields.overriddenSymbolID = { ...target.guid };
+        this.session.dropDerivedContent(inst);
+      } else {
         const raw = this.session.raw(inst.id);
         const keepSize = swapResizeKept(raw, main.data);
         raw.symbolData = { ...(raw.symbolData ?? {}), symbolID: { ...target.guid } };

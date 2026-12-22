@@ -332,6 +332,30 @@ export class EditSession {
   }
 
   /**
+   * Drops what the outermost instance's derivedSymbolData stores for the content of a nested
+   * instance (and the outlines of the nested instance itself), as when it swaps to another
+   * component: stored layout of the old content would be applied to, or kept beside, the new one.
+   */
+  dropDerivedContent(node: SceneNode): void {
+    const ctx = node.instanceContext;
+    if (!ctx) return;
+    const rootRaw = this.raw(ctx.root.id);
+    if (!rootRaw.derivedSymbolData) return;
+    const key = [...ctx.rootPath, overrideId(node.data)].map(guidToString).join('/');
+    const kept: any[] = [];
+    for (const d of rootRaw.derivedSymbolData) {
+      const k = (d.guidPath?.guids ?? []).map(guidToString).join('/');
+      if (k.startsWith(key + '/')) continue;
+      if (k === key) {
+        const { fillGeometry: _f, strokeGeometry: _s, ...rest } = d;
+        kept.push(rest);
+      } else kept.push(d);
+    }
+    rootRaw.derivedSymbolData = kept;
+    this.doc.invalidateScenes();
+  }
+
+  /**
    * Stores laid-out geometry for an instance sublayer in the outermost instance's
    * derivedSymbolData (Figma keeps per-instance layout results there).
    */

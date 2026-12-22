@@ -542,6 +542,42 @@ describe('variants', () => {
 });
 
 describe('instance layout after property changes', () => {
+  it("drops the stored layout of a nested instance's old content when it swaps variant", async () => {
+    const made = await run(`
+      const mk = (name, w) => { const c = figma.createComponent(); c.name = name; c.resize(w, 20);
+        const r = figma.createRectangle(); r.resize(w, 20); c.appendChild(r); return c; };
+      const set = figma.combineAsVariants([mk('Size=A', 10), mk('Size=B', 10)], figma.currentPage);
+      const outer = figma.createComponent(); outer.resize(50, 20);
+      const nested = set.children[0].createInstance(); outer.appendChild(nested);
+      const inst = outer.createInstance();
+      return { inst: inst.id, nested: inst.children[0].id };
+    `);
+    expect(made.ok, made.text).toBe(true);
+    const { inst, nested } = made.json();
+    const message = reload().message;
+    const raw = message.nodeChanges.find((n: any) => guidToString(n.guid) === inst);
+    const keys = (nested as string).slice(1).split(';').slice(1);
+    const path = (ids: string[]) => ({
+      guids: ids.map((k) => ({ sessionID: +k.split(':')[0]!, localID: +k.split(':')[1]! })),
+    });
+    const scene = reload().getNodeById(nested)!;
+    const child = guidToString(scene.children[0]!.data.overrideKey ?? scene.children[0]!.data.guid);
+    raw.derivedSymbolData = [
+      { guidPath: path(keys), size: { x: 10, y: 20 }, fillGeometry: [{ windingRule: 'NONZERO' }] },
+      { guidPath: path([...keys, child]), size: { x: 10, y: 20 } },
+    ];
+    writeFileSync(file, syntheticFig({ message }));
+    const r = await run(`
+      const n = await figma.getNodeByIdAsync('${nested}');
+      n.setProperties({ Size: 'B' });
+      return n.mainComponent.name;
+    `);
+    expect(r.ok, r.text).toBe(true);
+    expect(r.json()).toBe('Size=B');
+    const derived = reload().getNodeById(inst)!.data.derivedSymbolData ?? [];
+    expect(derived.map((d: any) => d.guidPath.guids.length)).toEqual([]);
+  });
+
   it('re-lays out instance content and stores it in derivedSymbolData', async () => {
     const r = await run(`${BUTTON}
       const inst = button.createInstance();
