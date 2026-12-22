@@ -7,7 +7,13 @@ import {
   propertyDefinitionMap,
   swapResizeKept,
 } from '@figtional/fig-model';
-import { IDENTITY_T, OVERRIDE_FIELD_NAMES, componentKeyOf, deepFreeze } from './plugin-values.js';
+import {
+  IDENTITY_T,
+  OVERRIDE_FIELD_NAMES,
+  componentKeyOf,
+  deepFreeze,
+  remoteComponentOf,
+} from './plugin-values.js';
 import { FigtionalUnsupported } from './unsupported.js';
 import { NodeMembers, type PluginRuntime } from './plugin-runtime.js';
 
@@ -18,6 +24,11 @@ export function componentsMembers(rt: PluginRuntime) {
     get key(): string {
       if (this.type !== 'COMPONENT' && this.type !== 'COMPONENT_SET') throw typeError('key', this.type);
       return componentKeyOf(this._d);
+    }
+    /** A component from a library (read-only in this file), as in Figma. */
+    get remote(): boolean {
+      if (this.type !== 'COMPONENT' && this.type !== 'COMPONENT_SET') throw typeError('remote', this.type);
+      return !!remoteComponentOf(doc, this._d);
     }
     // ------------------------------------------------ components & instances
     get mainComponent() {

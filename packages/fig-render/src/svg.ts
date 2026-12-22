@@ -340,6 +340,39 @@ function networkScale(n: NodeChange): { sx: number; sy: number } {
   };
 }
 
+/**
+ * The sides of a frame or rectangle stroked with its own weight per side
+ * (borderStrokeWeightsIndependent), as rectangles: a side without a stored weight is 0, as in Figma
+ * (a bottom-only border stores only borderBottomWeight). Undefined when the node's sides share one weight.
+ */
+function sideBorders(
+  n: NodeChange,
+  w: number,
+  h: number,
+): { x: number; y: number; w: number; h: number }[] | undefined {
+  if (
+    !n.borderStrokeWeightsIndependent ||
+    !['FRAME', 'RECTANGLE', 'ROUNDED_RECTANGLE', 'INSTANCE', 'SYMBOL'].includes(n.type ?? '')
+  )
+    return undefined;
+  const t = n.borderTopWeight ?? 0;
+  const r = n.borderRightWeight ?? 0;
+  const btm = n.borderBottomWeight ?? 0;
+  const l = n.borderLeftWeight ?? 0;
+  // How far a stroke reaches outside the edge: none inside, half centred, all outside.
+  const k = { INSIDE: 0, CENTER: 0.5, OUTSIDE: 1 }[(n.strokeAlign as string) ?? 'CENTER'] ?? 0.5;
+  const x0 = -l * k;
+  const y0 = -t * k;
+  const fullW = w + (l + r) * k;
+  const fullH = h + (t + btm) * k;
+  return [
+    { x: x0, y: y0, w: fullW, h: t },
+    { x: x0, y: h - btm * (1 - k), w: fullW, h: btm },
+    { x: x0, y: y0, w: l, h: fullH },
+    { x: w - r * (1 - k), y: y0, w: r, h: fullH },
+  ].filter((b) => b.w > 0 && b.h > 0);
+}
+
 /** Outlines to stroke when a node has no strokeGeometry: a vector's segments, else its shape. */
 function strokeOutlines(b: SvgBuilder, n: NodeChange): string[] {
   const net = vectorNetworkOf(b, n);
@@ -724,6 +757,15 @@ function ownPaint(b: SvgBuilder, n: NodeChange): string {
       if (geo.length) {
         const paths = geo.map((d) => `<path d="${d}" fill="${f.fill}"${op}/>`).join('');
         out.push(clip ? `<g${clip}>${paths}</g>` : paths);
+      } else if (sideBorders(n, w, h)) {
+        out.push(
+          sideBorders(n, w, h)!
+            .map(
+              (r) =>
+                `<rect x="${fmt(r.x)}" y="${fmt(r.y)}" width="${fmt(r.w)}" height="${fmt(r.h)}" fill="${f.fill}"${op}/>`,
+            )
+            .join(''),
+        );
       } else {
         const cap = { ROUND: 'round', SQUARE: 'square' }[n.strokeCap as string];
         const join = { ROUND: 'round', BEVEL: 'bevel' }[n.strokeJoin as string];

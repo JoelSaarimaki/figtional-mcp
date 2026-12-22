@@ -6,6 +6,18 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.4]
+
+### Fixed
+
+- A hugging text in auto layout lost its min width (or other min/max size) when its text was changed and measured again: it shrank to its text, so a sibling set to fill grew and the content inside that moved. Measured text now keeps its min and max sizes, as in Figma.
+- A frame stroked on some sides only (weights per side, where Figma stores no weight for a side without a stroke) was read as stroked on every side: `strokeTopWeight` and the other side weights returned the frame's stroke weight, and once the frame was resized (its stored outline dropped) screenshots drew a stroke on every side instead of only the stroked ones. A side without a stored weight is now 0.
+- An auto-layout instance resized by its parent's auto layout (for example set to fill a frame that was made wider) kept the old layout inside it: a child set to fill the instance kept its old width. The instance's content is now laid out again for its new size.
+- Library components (copies kept on a file's internal page) could be changed by `use_figma`, though they are read-only in Figma, which takes their content from the library. A call that changes one now fails, as in Figma, and saves nothing; making and changing instances of them still works. Components and component sets now have `remote`.
+- Renaming a variant, or adding a copy of a variant to its component set, changed only its name: the variant kept the stored property values of the one it was copied from, so Figma could show it under the wrong values and the set did not list the new values. Each variant's stored values and the set's value lists now follow the variant names, and a property named only in a variant name becomes a variant property of the set.
+- A straight line drawn with `vectorPaths` or `setVectorNetworkAsync` was stored 0.01 px across instead of 0, which made Figma measure distances to it in fractions. It is now 0 across, as Figma stores lines.
+- An instance resized by its parent's constraints or by auto layout (for example a fixed-size background with SCALE constraints in a frame made taller) kept its old size in Figma: its own size override, which Figma lays it out with, now follows the new size.
+
 ## [0.4.3]
 
 ### Added
@@ -240,7 +252,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.3...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.4...development
+[0.4.4]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...v0.4.1

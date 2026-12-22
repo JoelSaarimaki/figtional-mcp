@@ -1,7 +1,7 @@
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FigArchive, guidToString } from '@figtional/fig-format';
+import { FigArchive, encodeCanvas, guidToString, saveFigArchive } from '@figtional/fig-format';
 import { FigDocument } from '@figtional/fig-model';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { syntheticFig } from '../../../test/synthetic.js';
@@ -169,6 +169,38 @@ describe('instance roots', () => {
     expect(entry.size).toEqual({ x: 80, y: 30 });
   });
 
+  it('keep their size override in step when constraints or auto layout resize them', async () => {
+    // Figma lays the instance out with the override's size, so a stale one shows the old size.
+    const r = await run(`${TWO}
+      const box = figma.createFrame(); box.resize(200, 100);
+      const scaled = on.createInstance(); box.appendChild(scaled);
+      scaled.resize(100, 50);
+      scaled.constraints = { horizontal: 'SCALE', vertical: 'SCALE' };
+      box.resize(400, 160);
+      const row = figma.createAutoLayout('VERTICAL'); row.resize(300, 100);
+      row.primaryAxisSizingMode = 'FIXED'; row.counterAxisSizingMode = 'FIXED';
+      const filled = on.createInstance(); row.appendChild(filled);
+      filled.resize(60, 20);
+      filled.layoutSizingHorizontal = 'FILL';
+      row.resize(500, 100);
+      return { scaled: [scaled.id, scaled.width, scaled.height], filled: [filled.id, filled.width] };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const o = r.json();
+    expect(o.scaled.slice(1)).toEqual([200, 80]);
+    expect(o.filled[1]).toBe(500);
+    const doc = reload();
+    const rootSize = (id: string) => {
+      const n = doc.getNodeById(id)!.data;
+      const key = guidToString(n.symbolData.symbolID);
+      return n.symbolData.symbolOverrides.find(
+        (e: any) => e.guidPath.guids.length === 1 && guidToString(e.guidPath.guids[0]) === key,
+      ).size;
+    };
+    expect(rootSize(o.scaled[0])).toEqual({ x: 200, y: 80 });
+    expect(rootSize(o.filled[0])).toEqual({ x: 500, y: 20 });
+  });
+
   it('record every change of their sizing as an override, with the value Figma stores', async () => {
     // Figma lays an instance out from its component and its overrides: a sizing change kept only
     // on the instance falls back to the component's (e.g. a fixed width back to hug).
@@ -295,6 +327,146 @@ describe('variants', () => {
     expect(set.stateGroupPropertyValueOrders).toEqual([{ property: 'Size', values: ['Small', 'Large'] }]);
     const variant = doc.rawChildren(guidToString(set.guid))[0]!;
     expect(variant.variantPropSpecs[0].value).toBe('Small');
+  });
+
+  it('keeps stored variant values in step with variant names (renamed variants and copies)', async () => {
+    const r = await run(`${SET}
+      set.addComponentProperty('Tone', 'VARIANT', 'Light');
+      const copy = set.children[0].clone();
+      set.appendChild(copy);
+      copy.name = 'Size=Small, Tone=Dark';
+      set.children[1].name = 'Size=Medium, Tone=Light';
+      return set.componentPropertyDefinitions;
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const doc = reload();
+    const set = [...doc.nodes.values()].find((n) => n.isStateGroup)!;
+    expect(set.stateGroupPropertyValueOrders).toEqual([
+      { property: 'Size', values: ['Small', 'Medium'] },
+      { property: 'Tone', values: ['Light', 'Dark'] },
+    ]);
+    const defs = new Map<string, string>(
+      set.componentPropDefs
+        .filter((d: any) => d.type === 'VARIANT')
+        .map((d: any) => [guidToString(d.id), d.name]),
+    );
+    const stored = doc
+      .rawChildren(guidToString(set.guid))
+      .map((v) =>
+        v.variantPropSpecs.map((s: any) => `${defs.get(guidToString(s.propDefId))}=${s.value}`).join(', '),
+      );
+    expect(stored).toEqual(['Size=Small, Tone=Light', 'Size=Medium, Tone=Light', 'Size=Small, Tone=Dark']);
+  });
+
+  it('treats library components as read-only (remote), as Figma does', async () => {
+    const r = await run(`${SET} return { set: set.id, small: set.children[0].id };`);
+    expect(r.ok, r.text).toBe(true);
+    const ids = r.json();
+    // Make the set a library copy: on the internal page, with a library key.
+    const a = FigArchive.open(file);
+    const c = a.decodeCanvas();
+    const set = (c.message.nodeChanges as any[]).find((n) => guidToString(n.guid) === ids.set);
+    set.parentIndex = { guid: { sessionID: 0, localID: 2 }, position: '!' };
+    set.sourceLibraryKey = 'lk-test';
+    saveFigArchive(a, file, { canvas: encodeCanvas(c) });
+    const read = await run(`
+      const set = await figma.getNodeByIdAsync('${ids.set}');
+      return [set.remote, set.children[0].remote, figma.createComponent().remote];
+    `);
+    expect(read.json()).toEqual([true, true, false]);
+    for (const edit of [
+      `(await figma.getNodeByIdAsync('${ids.small}')).name = 'Size=Tiny';`,
+      `const s = await figma.getNodeByIdAsync('${ids.set}'); s.appendChild(s.children[0].clone());`,
+      `(await figma.getNodeByIdAsync('${ids.small}')).findOne(n => n.type === 'RECTANGLE').resize(20, 20);`,
+    ]) {
+      const e = await run(edit);
+      expect(e.ok).toBe(false);
+      expect(e.text).toContain('library component');
+    }
+    // Instances of it can still be made and changed.
+    const inst = await run(`
+      const i = (await figma.getNodeByIdAsync('${ids.small}')).createInstance();
+      i.x = 500;
+      return i.mainComponent.id;
+    `);
+    expect(inst.ok, inst.text).toBe(true);
+    expect(inst.json()).toBe(ids.small);
+  });
+
+  it('lays out the content of an auto-layout instance resized by the layout of its parent', async () => {
+    const r = await run(`
+      const bar = figma.createComponent();
+      bar.layoutMode = 'HORIZONTAL';
+      bar.resize(200, 20);
+      const line = figma.createRectangle();
+      line.name = 'Line';
+      bar.appendChild(line);
+      line.layoutSizingHorizontal = 'FILL';
+      const box = figma.createAutoLayout('VERTICAL');
+      box.resize(300, 100);
+      box.layoutSizingHorizontal = 'FIXED';
+      const inst = bar.createInstance();
+      box.appendChild(inst);
+      inst.layoutSizingHorizontal = 'FILL';
+      return { box: box.id, inst: inst.id };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const ids = r.json();
+    // A later call widens only the parent: the instance and its FILL line follow.
+    const w = await run(`
+      (await figma.getNodeByIdAsync('${ids.box}')).resize(500, 100);
+      return 0;
+    `);
+    expect(w.ok, w.text).toBe(true);
+    const read = await run(`
+      const inst = await figma.getNodeByIdAsync('${ids.inst}');
+      return [inst.width, inst.children[0].width];
+    `);
+    expect(read.json()).toEqual([500, 500]);
+  });
+
+  it('reads a side without a stored stroke weight as 0 when the sides have their own weights', async () => {
+    const r = await run(
+      `const f = figma.createFrame(); f.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; return f.id;`,
+    );
+    const id = r.json();
+    // As Figma stores a bottom-only border: only borderBottomWeight.
+    const a = FigArchive.open(file);
+    const c = a.decodeCanvas();
+    const f = (c.message.nodeChanges as any[]).find((n) => guidToString(n.guid) === id);
+    Object.assign(f, { borderStrokeWeightsIndependent: true, borderBottomWeight: 1 });
+    saveFigArchive(a, file, { canvas: encodeCanvas(c) });
+    const read = await run(`
+      const f = await figma.getNodeByIdAsync('${id}');
+      const before = [f.strokeTopWeight, f.strokeRightWeight, f.strokeBottomWeight, f.strokeLeftWeight];
+      f.strokeLeftWeight = 3;
+      return [before, [f.strokeTopWeight, f.strokeRightWeight, f.strokeBottomWeight, f.strokeLeftWeight]];
+    `);
+    expect(read.json()).toEqual([
+      [0, 0, 1, 0],
+      [0, 0, 1, 3],
+    ]);
+  });
+
+  it('keeps the min width of a hugging text in auto layout when its text gets shorter', async () => {
+    const r = await run(`
+      await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+      const c = figma.createComponent();
+      c.layoutMode = 'HORIZONTAL';
+      c.primaryAxisSizingMode = 'AUTO';
+      const label = figma.createText();
+      label.characters = '11';
+      c.appendChild(label);
+      label.minWidth = 20;
+      const fill = figma.createRectangle();
+      c.appendChild(fill);
+      const inst = c.createInstance();
+      inst.findOne(n => n.type === 'TEXT').characters = '0';
+      label.characters = '1';
+      return [label.width, inst.findOne(n => n.type === 'TEXT').width];
+    `);
+    expect(r.ok, r.text).toBe(true);
+    expect(r.json()).toEqual([20, 20]);
   });
 
   it('switches variants with setProperties and keeps other property values', async () => {

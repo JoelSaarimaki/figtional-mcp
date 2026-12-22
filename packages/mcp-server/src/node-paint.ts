@@ -9,6 +9,11 @@ import {
 } from './plugin-values.js';
 import { NodeMembers, type PluginRuntime } from './plugin-runtime.js';
 
+/** A side's stroke weight: with weights per side, a side Figma stores no weight for is 0. */
+function sideWeight(d: any, field: string): number {
+  return d.borderStrokeWeightsIndependent ? (d[field] ?? 0) : (d.strokeWeight ?? 1);
+}
+
 export function paintMembers(rt: PluginRuntime) {
   const { FRAMELIKE, detachStyle, doc, editRaw, requireFonts, session, typeError } = rt;
   return class PaintMembers extends NodeMembers {
@@ -53,38 +58,36 @@ export function paintMembers(rt: PluginRuntime) {
       editRaw(this.id, { dashPattern: [...v] });
     }
     get strokeTopWeight() {
-      return this._d.borderTopWeight ?? this._d.strokeWeight ?? 1;
+      return sideWeight(this._d, 'borderTopWeight');
     }
     set strokeTopWeight(v: number) {
       this.setBorder('borderTopWeight', v);
     }
     get strokeRightWeight() {
-      return this._d.borderRightWeight ?? this._d.strokeWeight ?? 1;
+      return sideWeight(this._d, 'borderRightWeight');
     }
     set strokeRightWeight(v: number) {
       this.setBorder('borderRightWeight', v);
     }
     get strokeBottomWeight() {
-      return this._d.borderBottomWeight ?? this._d.strokeWeight ?? 1;
+      return sideWeight(this._d, 'borderBottomWeight');
     }
     set strokeBottomWeight(v: number) {
       this.setBorder('borderBottomWeight', v);
     }
     get strokeLeftWeight() {
-      return this._d.borderLeftWeight ?? this._d.strokeWeight ?? 1;
+      return sideWeight(this._d, 'borderLeftWeight');
     }
     set strokeLeftWeight(v: number) {
       this.setBorder('borderLeftWeight', v);
     }
     setBorder(field: string, v: number) {
-      const d = this._d;
-      const w = d.strokeWeight ?? 1;
       editRaw(this.id, {
         borderStrokeWeightsIndependent: true,
-        borderTopWeight: d.borderTopWeight ?? w,
-        borderRightWeight: d.borderRightWeight ?? w,
-        borderBottomWeight: d.borderBottomWeight ?? w,
-        borderLeftWeight: d.borderLeftWeight ?? w,
+        borderTopWeight: sideWeight(this._d, 'borderTopWeight'),
+        borderRightWeight: sideWeight(this._d, 'borderRightWeight'),
+        borderBottomWeight: sideWeight(this._d, 'borderBottomWeight'),
+        borderLeftWeight: sideWeight(this._d, 'borderLeftWeight'),
         [field]: Number(v),
       });
       session.invalidateGeometry(session.raw(this.id));

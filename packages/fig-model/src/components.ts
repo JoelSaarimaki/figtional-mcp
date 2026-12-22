@@ -165,6 +165,66 @@ export function keyAssignmentsToVariant(
   return [...out.values()];
 }
 
+/**
+ * Brings a component set's variant data in step with its variants' names, as Figma keeps it: each
+ * variant's `variantPropSpecs` and the set's `stateGroupPropertyValueOrders`. Renaming a variant, or
+ * adding a copy of one to the set, changes only its name; without this the variant keeps the stored
+ * values of the variant it was copied from, so Figma shows it under the wrong property values.
+ * A property named only in a variant name becomes a new variant property of the set.
+ * Returns whether anything changed.
+ */
+export function syncVariantData(doc: FigDocument, newGuid: () => GUID, set: NodeChange): boolean {
+  if (!isComponentSet(set)) return false;
+  const variants = doc.rawChildren(guidToString(set.guid)).filter((c) => c.type === 'SYMBOL');
+  if (!variants.length) return false;
+  const named = variants.map((v) => new Map(parseVariantName(v.name ?? '')));
+  let changed = false;
+  let defs = propertyDefinitions(set).filter((d) => d.type === 'VARIANT');
+  for (const pairs of named) {
+    for (const name of pairs.keys()) {
+      if (defs.some((d) => d.name === name)) continue;
+      const { value, varValue } = propValue('VARIANT', '');
+      const def = {
+        id: newGuid(),
+        name,
+        initialValue: value,
+        sortPosition: nextSort(set.componentPropDefs ?? []),
+        type: 'VARIANT',
+        preferredValues: {},
+        varValue,
+      };
+      set.componentPropDefs = [...(set.componentPropDefs ?? []), def];
+      defs = [...defs, def];
+      changed = true;
+    }
+  }
+  variants.forEach((v, i) => {
+    const specs = defs.map((d) => ({ propDefId: { ...d.id }, value: named[i]!.get(d.name) ?? '' }));
+    const same =
+      (v.variantPropSpecs ?? []).length === specs.length &&
+      specs.every((s) =>
+        (v.variantPropSpecs ?? []).some(
+          (o: any) => guidToString(o.propDefId) === guidToString(s.propDefId) && o.value === s.value,
+        ),
+      );
+    if (!same) {
+      v.variantPropSpecs = specs;
+      changed = true;
+    }
+  });
+  const orders = defs.map((d) => {
+    const used = [...new Set(named.map((p) => p.get(d.name) ?? ''))];
+    const old = (set.stateGroupPropertyValueOrders ?? []).find((o: any) => o.property === d.name);
+    const kept = (old?.values ?? []).filter((x: string) => used.includes(x));
+    return { property: d.name, values: [...kept, ...used.filter((x) => !kept.includes(x))] };
+  });
+  if (JSON.stringify(orders) !== JSON.stringify(set.stateGroupPropertyValueOrders ?? [])) {
+    set.stateGroupPropertyValueOrders = orders;
+    changed = true;
+  }
+  return changed;
+}
+
 function nextSort(defs: any[]): string {
   const last = defs
     .map((d) => d.sortPosition as string | undefined)

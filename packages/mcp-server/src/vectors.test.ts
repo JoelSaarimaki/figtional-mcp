@@ -143,4 +143,32 @@ describe('vectors', () => {
     expect(o.after).toEqual([{ windingRule: 'NONE', data: 'M 0 0 L 30 0 L 30 30' }]);
     expect(o.setter).toMatch(/setVectorNetworkAsync/);
   });
+
+  it('stores a straight line as 0 across, as Figma does, and still draws it', async () => {
+    const r = await run(`
+      const frame = figma.createFrame(); frame.resize(100, 60);
+      frame.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }];
+      const h = figma.createVector(); frame.appendChild(h);
+      h.vectorPaths = [{ windingRule: 'NONE', data: 'M 0 0 L 80 0' }];
+      h.x = 10; h.y = 20; h.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; h.strokeWeight = 4;
+      const v = figma.createVector(); frame.appendChild(v);
+      await v.setVectorNetworkAsync({ vertices: [{ x: 0, y: 0 }, { x: 0, y: 30 }], segments: [{ start: 0, end: 1 }], regions: [] });
+      v.x = 50; v.y = 25; v.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; v.strokeWeight = 4;
+      return { h: [h.id, h.width, h.height, h.vectorPaths[0].data], v: [v.id, v.width, v.height], frame: frame.id };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const o = r.json();
+    expect(o.h.slice(1)).toEqual([80, 0, 'M 0 0 L 80 0']);
+    expect(o.v.slice(1)).toEqual([0, 30]);
+    const doc = reload();
+    const h = doc.getNodeById(o.h[0])!.data;
+    expect(h.size).toEqual({ x: 80, y: 0 });
+    expect(h.vectorData.normalizedSize).toEqual({ x: 80, y: 0 });
+    expect(doc.getNodeById(o.v[0])!.data.size).toEqual({ x: 0, y: 30 });
+    // Both lines are drawn: dark pixels on each.
+    const png = PNG.sync.read(renderPng(doc, doc.getNodeById(o.frame)!).png);
+    const dark = (x: number, y: number) => png.data[(y * png.width + x) * 4]! < 128;
+    expect(dark(40, 20)).toBe(true);
+    expect(dark(50, 45)).toBe(true);
+  });
 });

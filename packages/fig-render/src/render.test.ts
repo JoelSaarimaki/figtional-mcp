@@ -54,6 +54,27 @@ describe('renderSvg (synthetic)', () => {
   });
 });
 
+describe('renderSvg strokes per side', () => {
+  it('draws only the sides with a weight when a frame has no stored stroke outline', () => {
+    const d = doc();
+    const frame = d.nodes.get('1:3')!;
+    Object.assign(frame, {
+      strokePaints: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
+      strokeWeight: 1,
+      strokeAlign: 'INSIDE',
+      borderStrokeWeightsIndependent: true,
+      borderBottomWeight: 2,
+    });
+    delete frame.strokeGeometry;
+    const node = d.getNodeById('1:3')!;
+    const { svg } = renderSvg(d, node);
+    expect(svg).toContain(
+      `<rect x="0" y="${node.height - 2}" width="${node.width}" height="2" fill="#0000ff"/>`,
+    );
+    expect(svg).not.toContain('stroke="#0000ff"');
+  });
+});
+
 describe('renderPng (synthetic)', () => {
   it('produces a PNG of the node size, scaled and capped', () => {
     const d = doc();

@@ -16,18 +16,18 @@ Secondary deliverable: a **read-only web viewer** (`figtional serve`) that rende
 
 The files must round-trip: a `.fig` written by Figtional must open in Figma without errors or lost design data.
 
-## Status (version 0.4.3)
+## Status (version 0.4.4)
 
-The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.4.3. Work for the next release happens on the `development` branch.
+The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this table describes 0.4.4. Work for the next release happens on the `development` branch.
 
 | Milestone | State |
 |---|---|
 | M0 Scaffold | **Done**: npm workspaces (`fig-format`, `fig-model`, `fig-render`, `mcp-server`, `viewer`, `cli`), TS 5.9, vitest, eslint, prettier, CI matrix, LICENSE, CONTRIBUTING. |
 | M1 `fig-format` read | **Done**: lazy ZIP reader/writer, fig-kiwi container, order-preserving kiwi encoder (byte-identical round-trip on all references), path/vector-network blob codecs, atomic save with `.bak`. |
 | M2 `fig-model` read | **Done** (first version): scene tree, instance expansion (overrides, nested instances, derived data merged per field, text/visibility/swap properties, property values given only in `varValue`, slot content (0.3.1)), groups, styles and variables by key, explicit modes, usage collection. |
-| M3 MCP read tools | **Done** (first version): `whoami`, `get_metadata`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map` (empty), `create_design_system_rules`; extras behind `--extra-tools`; file/files/folder sources with realpath checks. `get_design_context` and `get_screenshot` are registered but return a `NotSupportedInFigtional` error until M7/M5. |
+| M3 MCP read tools | **Done** (first version): `whoami`, `get_metadata`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map` (empty), `create_design_system_rules`; extras behind `--extra-tools`; file/files/folder sources with realpath checks. `get_screenshot` and `get_design_context` followed with M5 and M7. |
 | M4 `fig-format` write | **Done**: the Figma import gate passed in 0.1.0 (round-trip, fill edit and text edits; see `docs/compat-log.md`). |
-| M5 `fig-render` | **Done** (first version): SVG/PNG rendering from stored geometry and glyph outlines; fills (solid, linear/radial gradients, images in all scale modes), strokes with alignment, effects (drop/inner shadow, layer blur), clipping, masks, blend modes, mixed-style text, decorations, missing-component placeholders, font fallback for edited text. `get_screenshot` works (PNG, longest side ≤ 2048 px). Render-diff harness against all Figma exports: 21 of 23 within 2% (see `docs/fig-format.md` §13). Not yet: background blur, angular/diamond gradients (drawn as radial), auto-layout recomputation for edited content. |
+| M5 `fig-render` | **Done** (first version): SVG/PNG rendering from stored geometry and glyph outlines; fills (solid, linear/radial gradients, images in all scale modes), strokes with alignment, effects (drop/inner shadow, layer blur), clipping, masks, blend modes, mixed-style text, decorations, missing-component placeholders, font fallback for edited text. `get_screenshot` works (PNG, longest side ≤ 2048 px). Render-diff harness against all Figma exports: 21 of 23 within 2% (see `docs/fig-format.md` §13). Not yet: background blur, angular/diamond gradients (drawn as radial). |
 | Auto layout engine (part of M8, done early) | **Done**: `computeLayout` in `fig-model` (hug/fill/fixed, padding incl. borders, spacing modes, alignment, wrap, min/max, absolute children, dirty-set re-measuring). Verified against Figma's stored layouts (see `docs/fig-format.md` §6). Edited text is measured with installed fonts, and resized shapes drop their stored geometry, which Figma recomputes on import (`docs/fig-format.md` §12). |
 | M6 Viewer | **Done** (first version): `figtional serve` with file switcher, page selector, lazy layer tree, pan/zoom canvas (each top-level item rendered as its own PNG, loaded when visible, sharper when zoomed), click / Ctrl-click selection, inspect panel (position, auto layout, layout-in-parent, appearance, fills/strokes/effects with variables, text, component properties, styles, prototype), File tab (meta, format, variables per mode, styles), prototype connections, Present mode (flows, navigate, overlays with position, close/back, hotspots), auto-reload when the file changes (keeping page, selection, zoom and position since 0.3.4; **Fit all** zooms to everything), **Show UI** to hide the side panels (0.3.4), deep links (`?file=&page=&node-id=&proto=1&present=1&ui=0`). Loopback only, Host-header check, GET only. Known: very large library-heavy frames take ~2 s to render. |
 | M7 `get_design_context` | **Done** (first version): React + Tailwind (default) or HTML/CSS (`clientFrameworks`/`clientLanguages`), Figma-style arbitrary values, `data-name`/`data-node-id`, `var(--name, fallback)` for bound colours and spacing, mixed-style text as spans, image fills and vector exports served by a local asset server (`http://localhost:3845/assets/<hash>.<ext>`, like Figma's desktop server; another port if 3845 is taken), truncation notice for large nodes, "nothing selected" error for pages, list of used variables/styles. Verified by rendering the generated HTML in a browser and comparing with Figma's export (Responsive example: visually near-identical apart from fonts). Not yet: separate component functions for instances, Code Connect, masks (approximated by clipping). The viewer moved to port 3846. |
@@ -46,6 +46,7 @@ The current version is in `package.json` and [CHANGELOG.md](CHANGELOG.md); this 
 | Viewer canvas names (0.4.2) | **Done**: the canvas names frames, components, instances and sections at the top level and inside sections (as in Figma), never layers inside frames; components, component sets and instances are named in lilac, as in the outline; dropdown items are readable on the dark bars. |
 | Viewer file list (0.4.3) | **Done**: files are listed by their path in the folder, with the name stored in the file beside the switcher (copies of a file share that name); the page selector, Prototype and Present are on a second row. |
 | Copying layers between files (0.4.3) | **Done; Figma import checked** (0.4.2 + `4a48654`, `2aef332`): extra tool `figtional_copy_nodes` (§5.2) copies layers into a page, frame, section, group or component of another file with their components, styles, variables, images and slot content. Copies of local main components not checked in Figma yet. |
+| Layout and component fidelity (0.4.4) | **Done; Figma import check pending** except for the size-override fix, which was checked in Figma (compat log). Fixes found while editing a real design file: text in auto layout keeps its min/max size when measured again; a side of a frame without a stored stroke weight is 0 (rendering and Plugin API); an auto-layout instance resized by its parent's layout lays out its content again, and its size override follows layout and constraint resizes; variant values and the set's value lists follow variant names; library components are read-only (`remote`), as in Figma; straight lines are stored 0 across. Format details in `docs/fig-format.md` (§3, §4.4, §6, §8.4, §8.5). |
 | Viewer Present mode | **Basic, kept but limited** (user feedback, 0.1.0): it follows click navigation, overlays and close/back, but lacks much of what makes Figma's prototype player communicate the intended UX: hotspot hints that flash on misclicks, Smart Animate and the full set of transitions (push, slide, move in/out with direction, duration and easing), hover/press/drag/key/after-delay triggers, scroll-to and preserved scroll positions, fixed/sticky layers while scrolling, overlay backgrounds and click-outside-to-close settings, device frames, variables and conditionals, keyboard navigation and focus handling. Candidates for M10, after editing features. |
 
 ## 2. Key decisions & findings
@@ -80,12 +81,12 @@ packages/
   fig-format/   # Pure library: read/write .fig (zip, fig-kiwi, kiwi, blobs). No I/O policy.
   fig-model/    # Document model: tree building, instance resolution, geometry, text, variables, mutations.
   fig-render/   # Node tree → SVG (+ PNG via resvg). Shared by MCP screenshots and the web viewer.
-  mcp-server/   # MCP server (stdio + optional streamable HTTP). Figma-compatible tool surface.
+  mcp-server/   # MCP server (stdio). Figma-compatible tool surface.
   viewer/       # Web server + client SPA (read-only Figma-like viewer).
-  cli/          # `figtional` command: `mcp`, `serve`, `inspect`, `dump`, `validate`.
+  cli/          # `figtional` command: `setup`, `mcp`, `serve`, `inspect`, `dump`, `validate`.
 ```
 
-Dependencies: `@modelcontextprotocol/sdk`, `kiwi-schema` (decoding; encoding uses our own order-preserving encoder), `zod`, `vitest`. ZIP, deflate and zstd use `node:zlib` plus our own small ZIP code (lazy reads, raw copies). Planned: `@resvg/resvg-js` (M5). Viewer: Vite + a light framework (Preact or plain TS), rendering SVG from `fig-render` on a pannable/zoomable canvas.
+Dependencies: `@modelcontextprotocol/sdk`, `kiwi-schema` (decoding; encoding uses our own order-preserving encoder), `zod`, `vitest`. ZIP, deflate and zstd use `node:zlib` plus our own small ZIP code (lazy reads, raw copies). PNG rendering: `@resvg/resvg-js`. Viewer: plain JavaScript in `packages/viewer/static/` (no build step), showing PNGs rendered by `fig-render` on a pannable/zoomable canvas.
 
 ### Data flow
 ```
@@ -144,7 +145,7 @@ Tool names, parameter names, response shapes and (where practical) limits copy t
 | `get_variable_defs` | Variables and styles used by a node (name → value, resolved by mode), including library ones embedded in the file. |
 | `get_libraries` | Libraries whose assets are embedded in the export (one per `sourceLibraryKey`). Exports don't store library names, so they are labelled `Library <key prefix>`. |
 | `get_code_connect_map` | Empty `{}` (no Code Connect data in `.fig`). |
-| `get_figjam` | Supported only for FigJam exports; otherwise an error. |
+| `get_figjam` | Not built yet (low priority). Planned for FigJam exports only. |
 | `create_design_system_rules` | A rules prompt generated from the file's variables, styles and components. |
 | `search_design_system` | Search components, variables and styles across the configured files only. |
 | `use_figma` | Write tool (§5.3). Registered only when at least one source is writable. |
@@ -160,7 +161,7 @@ A JS sandbox (`node:vm` with a timeout, no `require`, no fs/network) that runs a
 
 Supported scope, in priority order:
 1. **Traversal**: `figma.root`, `currentPage`, `setCurrentPageAsync`, `getNodeByIdAsync`, `findAll`/`findOne`/`findAllWithCriteria`, `children`, `parent`.
-2. **Text (content and style)**: `characters`, `insertCharacters`/`deleteCharacters`, `fontName`, `fontSize`, `lineHeight`, `letterSpacing`, `textAlign*`, `textCase`, `textDecoration*`, paragraph and list properties, `hyperlink`, `getRange*`/`setRange*` for mixed styles and lists, `getStyledTextSegments`, `figma.loadFontAsync` (a no-op that checks the font name), `textStyleId`.
+2. **Text (content and style)**: `characters`, `insertCharacters`/`deleteCharacters`, `fontName`, `fontSize`, `lineHeight`, `letterSpacing`, `textAlign*`, `textCase`, `textDecoration*`, paragraph and list properties, `hyperlink`, `getRange*`/`setRange*` for mixed styles and lists, `getStyledTextSegments`, `figma.loadFontAsync` (checks the font name and marks it loaded; changing text with an unloaded font throws Figma's error), `textStyleId`.
 3. **Colour & paint**: `fills`, `strokes`, `strokeWeight`, `opacity`, `effects`, `fillStyleId`, `figma.util.rgb`/`solidPaint`.
 4. **Variables**: `figma.variables.getLocalVariablesAsync`/`getLocalVariableCollectionsAsync`, `createVariableCollection`, `createVariable`, `setValueForMode`, `addMode`, `setBoundVariable`, `setBoundVariableForPaint`, `importVariableByKeyAsync` (only for library variables embedded in the file).
 5. **Screens & layout**: `createFrame`, `createRectangle`, `createEllipse`, `createText`, `createLine`, `clone`, `remove`, `appendChild`, `insertChild`, `x/y/resize/rotation`, `cornerRadius`, `clipsContent`, constraints, and auto layout (`layoutMode`, `padding*`, `itemSpacing`, `counterAxisSpacing`, `primaryAxisAlignItems`, `counterAxisAlignItems`, `*SizingMode`, `layoutSizingHorizontal/Vertical`, `layoutGrow`, `layoutAlign`, `layoutPositioning`, `layoutWrap`).
