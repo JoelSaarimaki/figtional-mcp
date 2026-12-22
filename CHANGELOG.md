@@ -8,6 +8,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ### Fixed
 
+- A frame stroked on some sides only (weights per side, where Figma stores no weight for a side without a stroke) was read as stroked on every side: `strokeTopWeight` and the other side weights returned the frame's stroke weight, and once the frame was resized (its stored outline dropped) screenshots drew a box around it instead of, for example, only a tab bar's bottom line. A side without a stored weight is now 0.
 - An auto-layout instance resized by its parent's auto layout (for example set to fill a frame that was made wider) kept the old layout inside it: a child set to fill the instance, such as a tab bar's line, kept its old width. The instance's content is now laid out again for its new size.
 - Library components (copies kept on a file's internal page) could be changed by `use_figma`, though they are read-only in Figma, which takes their content from the library. A call that changes one now fails, as in Figma, and saves nothing; making and changing instances of them still works. Components and component sets now have `remote`.
 - Renaming a variant, or adding a copy of a variant to its component set, changed only its name: the variant kept the stored property values of the one it was copied from, so Figma could show it under the wrong values and the set did not list the new values. Each variant's stored values and the set's value lists now follow the variant names, and a property named only in a variant name becomes a variant property of the set.

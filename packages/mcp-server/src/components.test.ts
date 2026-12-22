@@ -425,6 +425,29 @@ describe('variants', () => {
     expect(read.json()).toEqual([500, 500]);
   });
 
+  it('reads a side without a stored stroke weight as 0 when the sides have their own weights', async () => {
+    const r = await run(
+      `const f = figma.createFrame(); f.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }]; return f.id;`,
+    );
+    const id = r.json();
+    // As Figma stores a bottom-only border: only borderBottomWeight.
+    const a = FigArchive.open(file);
+    const c = a.decodeCanvas();
+    const f = (c.message.nodeChanges as any[]).find((n) => guidToString(n.guid) === id);
+    Object.assign(f, { borderStrokeWeightsIndependent: true, borderBottomWeight: 1 });
+    saveFigArchive(a, file, { canvas: encodeCanvas(c) });
+    const read = await run(`
+      const f = await figma.getNodeByIdAsync('${id}');
+      const before = [f.strokeTopWeight, f.strokeRightWeight, f.strokeBottomWeight, f.strokeLeftWeight];
+      f.strokeLeftWeight = 3;
+      return [before, [f.strokeTopWeight, f.strokeRightWeight, f.strokeBottomWeight, f.strokeLeftWeight]];
+    `);
+    expect(read.json()).toEqual([
+      [0, 0, 1, 0],
+      [0, 0, 1, 3],
+    ]);
+  });
+
   it('switches variants with setProperties and keeps other property values', async () => {
     const r = await run(`${SET}
       const inst = button.createInstance();
