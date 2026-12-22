@@ -448,6 +448,27 @@ describe('variants', () => {
     ]);
   });
 
+  it('keeps the min width of a hugging text in auto layout when its text gets shorter', async () => {
+    const r = await run(`
+      await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+      const c = figma.createComponent();
+      c.layoutMode = 'HORIZONTAL';
+      c.primaryAxisSizingMode = 'AUTO';
+      const label = figma.createText();
+      label.characters = '11';
+      c.appendChild(label);
+      label.minWidth = 20;
+      const fill = figma.createRectangle();
+      c.appendChild(fill);
+      const inst = c.createInstance();
+      inst.findOne(n => n.type === 'TEXT').characters = '0';
+      label.characters = '1';
+      return [label.width, inst.findOne(n => n.type === 'TEXT').width];
+    `);
+    expect(r.ok, r.text).toBe(true);
+    expect(r.json()).toEqual([20, 20]);
+  });
+
   it('switches variants with setProperties and keeps other property values', async () => {
     const r = await run(`${SET}
       const inst = button.createInstance();

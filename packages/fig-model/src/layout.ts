@@ -198,6 +198,9 @@ export function computeLayout(root: SceneNode, opts: LayoutOptions = {}): Layout
     if (cached) return cached;
     const p = stackProps(n.data);
     let size = stored(n);
+    // Re-measured text still keeps its min/max width and height (verified: gauge scale labels
+    // with min width 20 stay 20 wide in Figma when their text gets shorter).
+    if (n.figType === 'TEXT') size = clamp(n.data, size);
     if (p && remeasure(n)) {
       const kids = flowChildren(n);
       // An empty auto-layout frame keeps its stored ("implicit") size (verified: TTRPG "Text container").
