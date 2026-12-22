@@ -445,6 +445,8 @@ export class EditSession {
             size.y = g.size.y;
             if (raw.type === 'INSTANCE') this.resizedInstances.add(raw);
             this.invalidateResized(raw);
+            // An auto-layout instance resized by layout lays out its content in the next pass.
+            if (raw.type === 'INSTANCE' && stackProps(raw)) widthChanged = true;
             if (raw.type === 'TEXT') this.dirtyText.add(s.id);
           }
         }
@@ -778,6 +780,9 @@ export class EditSession {
   private invalidateResized(n: NodeChange): void {
     if (n.type === 'INSTANCE' && stackProps(n)) {
       this.relayout = true;
+      // The next pass lays out its content for the new size (a FILL child of the instance, such as
+      // a tab bar's line, follows it), as only changed nodes and their trees are laid out.
+      this.dirty.add(guidToString(n.guid));
       delete n.fillGeometry;
       delete n.strokeGeometry;
     } else this.invalidateGeometry(n);

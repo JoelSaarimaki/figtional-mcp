@@ -393,6 +393,38 @@ describe('variants', () => {
     expect(inst.json()).toBe(ids.small);
   });
 
+  it('lays out the content of an auto-layout instance resized by the layout of its parent', async () => {
+    const r = await run(`
+      const bar = figma.createComponent();
+      bar.layoutMode = 'HORIZONTAL';
+      bar.resize(200, 20);
+      const line = figma.createRectangle();
+      line.name = 'Line';
+      bar.appendChild(line);
+      line.layoutSizingHorizontal = 'FILL';
+      const box = figma.createAutoLayout('VERTICAL');
+      box.resize(300, 100);
+      box.layoutSizingHorizontal = 'FIXED';
+      const inst = bar.createInstance();
+      box.appendChild(inst);
+      inst.layoutSizingHorizontal = 'FILL';
+      return { box: box.id, inst: inst.id };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const ids = r.json();
+    // A later call widens only the parent: the instance and its FILL line follow.
+    const w = await run(`
+      (await figma.getNodeByIdAsync('${ids.box}')).resize(500, 100);
+      return 0;
+    `);
+    expect(w.ok, w.text).toBe(true);
+    const read = await run(`
+      const inst = await figma.getNodeByIdAsync('${ids.inst}');
+      return [inst.width, inst.children[0].width];
+    `);
+    expect(read.json()).toEqual([500, 500]);
+  });
+
   it('switches variants with setProperties and keeps other property values', async () => {
     const r = await run(`${SET}
       const inst = button.createInstance();
