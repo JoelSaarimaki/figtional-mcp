@@ -6,6 +6,8 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 
 ## [Unreleased]
 
+## [0.4.4]
+
 ### Fixed
 
 - A hugging text in auto layout lost its min width (or other min/max size) when its text was changed and measured again: it shrank to its text, so a sibling set to fill grew and the content inside that moved. Measured text now keeps its min and max sizes, as in Figma.
@@ -250,7 +252,8 @@ First release.
 - **Web viewer** (`figtional serve`): page selector, layer tree, pan/zoom canvas, inspect panel, file info, prototype arrows and a basic Present mode. It reloads on file changes and only listens on `127.0.0.1`.
 - **CLI:** `mcp`, `serve`, `dump`, `inspect`, `validate` and per-command help.
 
-[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.3...development
+[Unreleased]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.4...development
+[0.4.4]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/JoelSaarimaki/figtional-mcp/compare/v0.4.0...v0.4.1

@@ -1,6 +1,6 @@
 {
   "name": "@figtional/fig-model",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "private": true,
   "description": "Document model for decoded .fig files: tree, components, styles, variables, mutations.",
   "license": "MIT",
