@@ -101,7 +101,18 @@ export class EditSession {
   }
 
   /** Adds a new node. `fields` should not contain guid/parentIndex. */
-  create(type: string, parentId: string, index: number | undefined, fields: Partial<NodeChange>): NodeChange {
+  /**
+   * Adds a node. `opts.copy`: the node is an exact copy of an existing layer placed in a copied
+   * parent (as in detach), so, as with clone(), nothing is marked changed: its stored size and
+   * outlines still hold (a boolean operation refitted from its operands would lose its outline).
+   */
+  create(
+    type: string,
+    parentId: string,
+    index: number | undefined,
+    fields: Partial<NodeChange>,
+    opts: { copy?: boolean } = {},
+  ): NodeChange {
     this.raw(parentId);
     const guid = this.newGuid();
     const node: NodeChange = {
@@ -112,6 +123,11 @@ export class EditSession {
       ...fields,
     } as NodeChange;
     this.doc.message.nodeChanges.push(node);
+    if (opts.copy) {
+      // Its parent is a copy too: marking it changed would refit a boolean operation or group.
+      this.doc.reindex();
+      return node;
+    }
     this.touchStructure(parentId);
     this.markDirty(guidToString(guid));
     return node;

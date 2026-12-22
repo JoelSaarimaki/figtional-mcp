@@ -643,6 +643,42 @@ describe('detachInstance', () => {
     expect(r.ok, r.text).toBe(true);
     expect(r.json()).toEqual({ type: 'FRAME', text: 'Detached', refs: {}, removed: true });
   });
+
+  it("keeps a boolean operation's stored size and outline in the detached copy", async () => {
+    const made = await run(`
+      const comp = figma.createComponent();
+      comp.resize(100, 100);
+      const disc = figma.createEllipse();
+      disc.resize(100, 100);
+      comp.appendChild(disc);
+      const cut = figma.createRectangle();
+      cut.resize(100, 50);
+      cut.y = 50;
+      comp.appendChild(cut);
+      const ring = figma.subtract([disc, cut], comp);
+      ring.name = 'Half disc';
+      return { comp: comp.id, ring: ring.id };
+    `);
+    expect(made.ok, made.text).toBe(true);
+    const ids = made.json();
+    // Figma stores a boolean result's own bounds and outline (Figtional can't compute them).
+    const doc = reload();
+    const ring = doc.nodes.get(ids.ring)!;
+    ring.size = { x: 100, y: 50 };
+    ring.fillGeometry = [{ windingRule: 'NONZERO', commandsBlob: 0 }];
+    const archive = FigArchive.open(file);
+    saveFigArchive(archive, file, { canvas: encodeCanvas(doc.canvas, doc.message), backup: false });
+    const r = await run(`
+      const comp = await figma.getNodeByIdAsync('${ids.comp}');
+      const frame = comp.createInstance().detachInstance();
+      const ring = frame.findOne(n => n.type === 'BOOLEAN_OPERATION');
+      return { id: ring.id, w: ring.width, h: ring.height };
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const out = r.json();
+    expect([out.w, out.h]).toEqual([100, 50]);
+    expect(reload().nodes.get(out.id)!.fillGeometry).toHaveLength(1);
+  });
 });
 
 describe.skipIf(!hasRef('ttrpg'))('components in a real file', () => {

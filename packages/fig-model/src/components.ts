@@ -719,7 +719,8 @@ export class ComponentOps {
           fields.componentPropAssignments = structuredClone(s.data.componentPropAssignments);
       }
       delete fields.type;
-      const n = this.session.create(type, parent, at, fields);
+      // Content below the new frame is copied as it is: its stored outlines and sizes still hold.
+      const n = this.session.create(type, parent, at, fields, { copy: !isRoot });
       // Copied text must be laid out again (its stored layout may be the component's).
       if (type === 'TEXT') this.session.markText(guidToString(n.guid));
       if (type !== 'INSTANCE') {
