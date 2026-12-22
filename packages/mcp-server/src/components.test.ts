@@ -329,6 +329,35 @@ describe('variants', () => {
     expect(variant.variantPropSpecs[0].value).toBe('Small');
   });
 
+  it('keeps stored variant values in step with variant names (renamed variants and copies)', async () => {
+    const r = await run(`${SET}
+      set.addComponentProperty('Tone', 'VARIANT', 'Light');
+      const copy = set.children[0].clone();
+      set.appendChild(copy);
+      copy.name = 'Size=Small, Tone=Dark';
+      set.children[1].name = 'Size=Medium, Tone=Light';
+      return set.componentPropertyDefinitions;
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const doc = reload();
+    const set = [...doc.nodes.values()].find((n) => n.isStateGroup)!;
+    expect(set.stateGroupPropertyValueOrders).toEqual([
+      { property: 'Size', values: ['Small', 'Medium'] },
+      { property: 'Tone', values: ['Light', 'Dark'] },
+    ]);
+    const defs = new Map<string, string>(
+      set.componentPropDefs
+        .filter((d: any) => d.type === 'VARIANT')
+        .map((d: any) => [guidToString(d.id), d.name]),
+    );
+    const stored = doc
+      .rawChildren(guidToString(set.guid))
+      .map((v) =>
+        v.variantPropSpecs.map((s: any) => `${defs.get(guidToString(s.propDefId))}=${s.value}`).join(', '),
+      );
+    expect(stored).toEqual(['Size=Small, Tone=Light', 'Size=Medium, Tone=Light', 'Size=Small, Tone=Dark']);
+  });
+
   it('switches variants with setProperties and keeps other property values', async () => {
     const r = await run(`${SET}
       const inst = button.createInstance();

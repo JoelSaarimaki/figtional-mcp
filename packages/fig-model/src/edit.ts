@@ -31,6 +31,7 @@ import { type TextLayout, layoutHeight, layoutTextNode } from './text-layout.js'
 import { computeLayout, placeInBox, stackProps } from './layout.js';
 import { placeText } from './text-glyphs.js';
 import { constrainChild, sizeChanged } from './constraints.js';
+import { isComponentSet, syncVariantData } from './components.js';
 
 export class EditSession {
   sessionID: number;
@@ -379,6 +380,8 @@ export class EditSession {
   commit(): void {
     if (!this.changed) return;
     this.doc.reindex();
+    // 0. Variant data follows variant names (renamed variants and copies added to a set).
+    this.syncVariants();
     // 1. Text sizes from installed fonts.
     for (const id of this.dirtyText) {
       const n = this.doc.nodes.get(id);
@@ -485,6 +488,19 @@ export class EditSession {
     this.dirty.clear();
     this.dirtyText.clear();
     this.sublayerTextWidths.clear();
+  }
+
+  /** Component sets with a changed variant (or changed themselves) re-derive their variant data. */
+  private syncVariants(): void {
+    const sets = new Set<NodeChange>();
+    for (const id of this.dirty) {
+      const n = this.doc.nodes.get(id);
+      if (!n) continue;
+      if (isComponentSet(n)) sets.add(n);
+      const p = n.parentIndex ? this.doc.nodes.get(guidToString(n.parentIndex.guid)) : undefined;
+      if (n.type === 'SYMBOL' && isComponentSet(p)) sets.add(p!);
+    }
+    for (const set of sets) syncVariantData(this.doc, () => this.newGuid(), set);
   }
 
   /**
