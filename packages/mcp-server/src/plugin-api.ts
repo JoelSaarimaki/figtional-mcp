@@ -983,7 +983,16 @@ export function createFigmaApi(ctx: ApiContext) {
       const assignments = (p.data.componentPropAssignments ?? []).filter(
         (a: any) => guidToString(a.defID) !== defId,
       );
-      assignments.push({ defID: { ...ref }, value: { textValue: textData } });
+      // Figma reads the value from varValue; with only `value`, it falls back to the default.
+      assignments.push({
+        defID: { ...ref },
+        value: { textValue: textData },
+        varValue: {
+          value: { textDataValue: textData },
+          dataType: 'TEXT_DATA',
+          resolvedDataType: 'TEXT_DATA',
+        },
+      });
       if (p.isInstanceSublayer) session.setOverride(p, { componentPropAssignments: assignments });
       else {
         session.raw(p.id).componentPropAssignments = assignments;

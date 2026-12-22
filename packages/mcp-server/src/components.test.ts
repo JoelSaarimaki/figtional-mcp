@@ -469,6 +469,21 @@ describe('variants', () => {
     expect(r.json()).toEqual([20, 20]);
   });
 
+  it('stores the value Figma reads when bound text is set through the layer', async () => {
+    const r = await run(`${BUTTON}
+      const inst = button.createInstance();
+      inst.findOne(n => n.type === 'TEXT').characters = 'Buy now';
+      return inst.id;
+    `);
+    expect(r.ok, r.text).toBe(true);
+    const a = reload()
+      .getNodeById(r.json())!
+      .data.componentPropAssignments.find((x: any) => x.value?.textValue);
+    expect(a.value.textValue.characters).toBe('Buy now');
+    expect(a.varValue.value.textDataValue.characters).toBe('Buy now');
+    expect(a.varValue.dataType).toBe('TEXT_DATA');
+  });
+
   it('switches variants with setProperties and keeps other property values', async () => {
     const r = await run(`${SET}
       const inst = button.createInstance();

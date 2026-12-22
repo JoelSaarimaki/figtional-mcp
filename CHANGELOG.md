@@ -15,6 +15,7 @@ New entries go under **[Unreleased]** on the `development` branch, in the groups
 - A group in a resized frame or instance kept its own size when its children use constraints such as SCALE, so its content did not follow the resize (for example a shape drawn in a narrow component and stretched by an instance). As in Figma, a group has no constraints of its own: its children follow theirs, relative to the frame around the group, and the group fits around them.
 - Setting `strokes`, `strokeWeight`, `strokeAlign`, `strokeJoin` or a few other stroke and corner properties on a layer inside an instance failed with "The node with id … does not exist". They are now stored as overrides, like fills.
 - Switching a nested instance to another variant kept the outer instance's stored layout for the old variant's layers. Figma could then alternate between that stored layout and the one it computes. The stored layout of the swapped content is now dropped, so Figma lays it out again.
+- Setting the text of a layer bound to a text component property stored the instance's new property value without the field newer Figma files read it from. Figma showed the value at first, but fell back to the component's default text once the instance was copied and pasted. The value is now stored in both fields.
 
 ## [0.4.4]
 
