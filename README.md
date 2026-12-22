@@ -12,7 +12,7 @@ It also includes a read-only **web viewer** that shows `.fig` files the way Figm
 
 ![The Figtional viewer showing the "Responsive example" file: layer tree on the left, four mobile and tablet screens on the canvas with one card selected, and the inspect panel with its auto layout, fill and prototype settings on the right](docs/images/viewer.png)
 
-> **Status:** version 0.4.3, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
+> **Status:** version 0.4.4, early development, usable for testing. See [CHANGELOG.md](CHANGELOG.md) for what's in each version. All of Figma MCP's read tools work, the viewer works, and `use_figma` supports a growing subset of the Plugin API for editing (see [Limitations](#limitations)). The roadmap is in [PLAN.md](PLAN.md).
 
 ## Contents
 
@@ -36,7 +36,7 @@ It also includes a read-only **web viewer** that shows `.fig` files the way Figm
 - **Figma-compatible MCP tools**: `whoami`, `get_metadata`, `get_design_context` (React + Tailwind or HTML/CSS), `get_screenshot`, `get_variable_defs`, `search_design_system`, `get_libraries`, `get_code_connect_map`, `create_design_system_rules`, `use_figma` and `create_new_file`, with the same names and parameters as the official Figma MCP server, so existing prompts and Figma's own agent skills keep working.
 - **Editing** through Figma's Plugin API (`use_figma`): frames, auto layout, shapes, text, pages, variables and modes, styles, images, SVG icons and vectors, components with properties and variants. Changes are saved straight to the `.fig` file, which you can import back into Figma.
 - **Explicit scope**: one file, a list of files, or a folder of `.fig` files. Nothing else is visible to the agent, and files are read-only unless you allow edits.
-- **Library support**: library components, styles and variables that Figma embeds in the export work normally.
+- **Library support**: library components, styles and variables that Figma embeds in the export work normally. As in Figma, library components themselves are read-only: their instances can be changed, the components can't.
 - **Web viewer**: pages, layers, an inspect panel, prototype arrows and a click-through preview. It reloads when an agent changes the file.
 - **Fully local**: no Figma account, no network access. Runs on Windows, macOS and Linux.
 

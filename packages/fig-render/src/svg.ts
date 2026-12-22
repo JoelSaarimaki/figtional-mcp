@@ -343,7 +343,7 @@ function networkScale(n: NodeChange): { sx: number; sy: number } {
 /**
  * The sides of a frame or rectangle stroked with its own weight per side
  * (borderStrokeWeightsIndependent), as rectangles: a side without a stored weight is 0, as in Figma
- * (a tab bar stores only borderBottomWeight). Undefined when the node's sides share one weight.
+ * (a bottom-only border stores only borderBottomWeight). Undefined when the node's sides share one weight.
  */
 function sideBorders(
   n: NodeChange,

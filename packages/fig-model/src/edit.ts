@@ -780,8 +780,8 @@ export class EditSession {
   private invalidateResized(n: NodeChange): void {
     if (n.type === 'INSTANCE' && stackProps(n)) {
       this.relayout = true;
-      // The next pass lays out its content for the new size (a FILL child of the instance, such as
-      // a tab bar's line, follows it), as only changed nodes and their trees are laid out.
+      // The next pass lays out its content for the new size (a FILL child of the instance follows
+      // it), as only changed nodes and their trees are laid out.
       this.dirty.add(guidToString(n.guid));
       delete n.fillGeometry;
       delete n.strokeGeometry;
